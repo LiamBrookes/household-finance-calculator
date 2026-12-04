@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Household finance calculator</title><link rel="stylesheet" href="style.css"><script defer src="calculate.js"></script><script defer src="app.js"></script></head>
+<body><main>
+<header><span class="mark" aria-hidden="true">÷</span><h1>Household finance calculator</h1></header>
+<div class="panels">
+<section><div class="heading"><h2>People</h2><button id="addPerson">+ Add person</button></div>
+<div class="rows" id="people"></div><div class="foot"><span>Total income</span><strong id="income"></strong></div><p class="warning" id="shareWarning" role="status"></p></section>
+<section><div class="heading"><h2>Expenses</h2><button id="addExpense">+ Add expense</button></div>
+<div class="rows" id="expenses"></div><div class="foot"><span>Total expenditure</span><strong id="total"></strong></div><div class="shares"><b>Share of expenditure</b><div id="targets"></div></div></section>
+</div>
+<section class="resolve"><div class="heading"><h2>Joint account transfers</h2></div><p id="transferWarning" role="status" class="warning"></p><div class="scroll"><table><thead><tr><th>Person</th><th>Share of expenditure</th><th>Paid directly</th><th>Transfer to Joint</th></tr></thead><tbody id="transfers"></tbody></table></div><div class="foot"><b>Total to Joint</b><strong id="joint"></strong></div><small>A negative transfer means the person is owed money.</small></section>
+<p class="save" id="save"></p></main></body></html>
