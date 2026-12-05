@@ -15,3 +15,7 @@ Open `household-finance/dist/index.html` in a modern browser. To build the execu
 1. Enter each person's name and income. **Round** lets the calculator balance whole percentages to 100%. **Floor** and **Ceil** lock an individual's rounding direction.
 2. Add expenses and choose **Joint** or the person who pays each one directly. Removing a person leaves their expenses marked **Invalid** until reassigned.
 3. Read **Transfer to Joint** for each person. For example, a 60% share of £1,000 less £150 paid directly gives a £450 transfer.
+
+## Updating the version history
+
+For each version you push, add an entry at the top of `household-finance/dist/history.html` describing the user-visible changes. Update the toolbar version in `index.html` and the assembly version in `desktop/Launcher.cs`, then rebuild the Windows executable.
