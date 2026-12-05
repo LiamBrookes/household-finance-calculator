@@ -60,16 +60,64 @@ function update() {
   $('joint').textContent=c.ready&&!c.invalid?money(net):'—';
 }
 function render(){drawRows('people');drawRows('expenses');update();}
+const revisions = [JSON.stringify(state)];
+let revision = 0;
+
+function commitEdit() {
+  const snapshot = JSON.stringify(state);
+  if (snapshot === revisions[revision]) return;
+  revisions.splice(revision + 1);
+  revisions.push(snapshot);
+  if (revisions.length > 101) revisions.shift();
+  revision = revisions.length - 1;
+}
+
+function restoreEdit(direction) {
+  commitEdit();
+  const next = revision + direction;
+  if (next < 0 || next >= revisions.length) return;
+
+  const active = document.activeElement;
+  const row = active.closest('.row');
+  const field = active.dataset.field;
+  const kind = row?.dataset.kind;
+  const id = row && state[kind][row.dataset.index].id;
+  revision = next;
+  state = JSON.parse(revisions[revision]);
+  render();
+  if (field && kind) {
+    const index = state[kind].findIndex(item => item.id === id);
+    document.querySelector(`[data-kind="${kind}"][data-index="${index}"] [data-field="${field}"]`)?.focus();
+  }
+  save();
+}
+
+document.addEventListener('focusout', e => {
+  if (e.target.matches('input[data-field]')) commitEdit();
+});
+document.addEventListener('keydown', e => {
+  if (e.isComposing || e.altKey) return;
+  const key = e.key.toLowerCase();
+  if (!e.ctrlKey && !e.metaKey) {
+    if (key === 'enter' && e.target.matches('input[data-field]')) commitEdit();
+    return;
+  }
+  if (key !== 'z' && key !== 'y') return;
+  e.preventDefault();
+  restoreEdit(key === 'y' || e.shiftKey ? 1 : -1);
+});
 document.addEventListener('input', e=>{
   const row=e.target.closest('.row'), field=e.target.dataset.field;
   if(!row||!field)return;
   state[row.dataset.kind][row.dataset.index][field]=e.target.value;
+  if (field === 'owner') commitEdit();
   if(row.dataset.kind==='people'&&field==='name')drawRows('expenses');
   update();save();
 });
 document.addEventListener('click', e=>{
   const button=e.target.closest('button');
   if(!button)return;
+  commitEdit();
   if(button.id==='addPerson'||button.id==='addExpense'){
     const person=button.id==='addPerson', kind=person?'people':'expenses';
     state[kind].push({id:crypto.randomUUID(),name:'',amount:'0',...(person?{mode:'Round'}:{owner:'joint'})});
@@ -81,6 +129,7 @@ document.addEventListener('click', e=>{
     if(button.dataset.mode){list[row.dataset.index].mode=button.dataset.mode;update();}
     else {list.splice(Number(row.dataset.index),1);render();}
   }
+  commitEdit();
   save();
 });
 render();
