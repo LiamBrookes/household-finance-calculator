@@ -4,9 +4,17 @@ function pennies(value) {
   return Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
 }
 
+function expensePennies(expense) {
+  if (expense.amountMode !== 'limit') return pennies(expense.amount);
+  const limit = pennies(expense.limit);
+  const left = pennies(expense.left);
+  if (limit === null || left === null || left > limit) return null;
+  return limit - left;
+}
+
 function calculate(people, expenses) {
   const incomes = people.map(p => pennies(p.amount));
-  const amounts = expenses.map(e => pennies(e.amount));
+  const amounts = expenses.map(expensePennies);
   const sum = list => list.reduce((a,b) => a+b, 0);
   const income = sum(incomes), total = sum(amounts);
   const validIncome = income > 0 && !incomes.includes(null);

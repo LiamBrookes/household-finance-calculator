@@ -8,6 +8,7 @@ try {
   const saved = JSON.parse(localStorage.getItem(key));
   if (Array.isArray(saved?.people) && Array.isArray(saved?.expenses)) state = saved;
 } catch {}
+const expandedExpenses = new Set(state.expenses.filter(e => e.amountMode === 'limit' && expensePennies(e) === null).map(e => e.id));
 const money = n => (n < 0 ? '−' : '') + '£' + (Math.abs(n)/100).toLocaleString('en-GB',{minimumFractionDigits:n%100 ? 2 : 0});
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const modes = ['Round','Floor','Ceil'];
@@ -22,17 +23,26 @@ function options(e) {
   return opts.map(([id,name]) => '<option value="'+esc(id)+'" '+(id===e.owner?'selected':'')+'>'+esc(name)+'</option>').join('');
 }
 function field(row,field,label) {
-  const amount = field === 'amount';
-  return '<label><span class="mobileLabel">'+label+'</span><input aria-label="'+label+'" data-field="'+field+'" '+(amount?'inputmode="decimal" placeholder="0.00"':'placeholder="Name"')+' value="'+esc(row[field])+'"></label>';
+  const amount = field !== 'name';
+  return '<label><span class="mobileLabel">'+label+'</span><input aria-label="'+label+'" data-field="'+field+'" '+(amount?'inputmode="decimal" placeholder="0.00"':'placeholder="Name"')+' value="'+esc(row[field] ?? '')+'"></label>';
+}
+function expenseAmountFields(expense, index) {
+  const calculated = expense.amountMode === 'limit';
+  const mode = '<label><span class="mobileLabel">Amount mode</span><select aria-label="Amount mode" data-field="amountMode"><option value="manual">Enter amount</option><option value="limit"'+(calculated?' selected':'')+'>Calculate the difference</option></select></label>';
+  const amount = calculated ? '<span><span class="mobileLabel">Amount (£)</span><button type="button" class="amountToggle" aria-expanded="'+expandedExpenses.has(expense.id)+'" aria-controls="expense-details-'+index+'"><span class="srOnly">Calculation details for '+esc(expense.name || 'expense')+', </span><span class="amountValue"></span></button></span>' : field(expense,'amount','Amount (£)');
+  return mode + amount;
 }
 const trash = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 9v9m4-9v9"/></svg>';
 function drawRows(kind) {
   const person = kind === 'people', type = person ? 'person' : 'expense';
-  const labels = person ? ['Name','Income (£)','Share','Rounding'] : ['Expense','Amount (£)','Assigned to'];
+  const labels = person ? ['Name','Income (£)','Share','Rounding'] : ['Expense','Amount mode','Amount (£)','Assigned to'];
   $(kind).innerHTML = '<div class="labels '+type+'">'+labels.map(l=>'<span>'+l+'</span>').join('')+'</div>'+state[kind].map((r,i) => {
     const other = person ? '<span class="percent"></span><div class="seg" role="group" aria-label="Rounding">'+modes.map(m=>'<button data-mode="'+m+'">'+m+'</button>').join('')+'</div>' :
       '<label><span class="mobileLabel">Assigned to</span><select aria-label="Assigned to" data-field="owner">'+options(r)+'</select></label>';
-    return '<div class="row '+type+'" data-kind="'+kind+'" data-index="'+i+'">'+field(r,'name',labels[0])+field(r,'amount',labels[1])+other+'<button class="del" aria-label="Remove '+type+' '+(i+1)+'">'+trash+'</button></div>';
+    const amount = person ? field(r,'amount',labels[1]) : expenseAmountFields(r,i);
+    const details = !person && r.amountMode === 'limit'
+      ? '<div id="expense-details-'+i+'" class="limitInputs"'+(expandedExpenses.has(r.id)?'':' hidden')+'>'+field(r,'limit','Limit or target (£)')+field(r,'left','Current balance or available credit (£)')+'<small class="limitError"></small></div>' : '';
+    return '<div class="row '+type+'" data-kind="'+kind+'" data-index="'+i+'">'+field(r,'name',labels[0])+amount+other+'<button class="del" aria-label="Remove '+type+' '+(i+1)+'">'+trash+'</button>'+details+'</div>';
   }).join('');
 }
 function update() {
@@ -44,11 +54,23 @@ function update() {
   $('transferWarning').textContent=[!c.validExpenses?'Enter expense amounts in pounds, with up to two decimal places.':'',c.invalid?'Reassign each Invalid expense to calculate joint transfers.':''].filter(Boolean).join(' ');
   document.querySelectorAll('.row').forEach(row=>{
     const r=state[row.dataset.kind][row.dataset.index];
-    row.querySelector('[data-field=amount]').setCustomValidity(pennies(r.amount)===null?'Use a non-negative amount with up to two decimal places.':'');
+    row.querySelectorAll('input[inputmode=decimal]').forEach(input => {
+      input.setCustomValidity(pennies(input.value)===null?'Use a non-negative amount with up to two decimal places.':'');
+    });
     if (row.dataset.kind==='people') {
       row.querySelector('.percent').textContent=c.validIncome?c.shares[row.dataset.index]+'%':'—';
       row.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===r.mode));
-    } else row.querySelector('select').classList.toggle('invalid',r.owner!=='joint'&&!people.some(p=>p.id===r.owner));
+    } else {
+      row.querySelector('[data-field=owner]').classList.toggle('invalid',r.owner!=='joint'&&!people.some(p=>p.id===r.owner));
+      if (r.amountMode === 'limit') {
+        const amount = expensePennies(r);
+        row.querySelector('.amountValue').textContent = amount === null ? 'Enter values' : money(amount);
+        const limit = pennies(r.limit), left = pennies(r.left);
+        const error = limit !== null && left !== null && left > limit ? 'Current balance or available credit cannot exceed the limit or target.' : '';
+        if (error) row.querySelector('[data-field=left]').setCustomValidity(error);
+        row.querySelector('.limitError').textContent = error;
+      }
+    }
   });
   $('targets').innerHTML=people.map((p,i)=>'<span>'+esc(personName(p))+' <b>'+(c.ready?money(c.targets[i]):'—')+'</b></span>').join('');
   let net=0;
@@ -110,13 +132,27 @@ document.addEventListener('input', e=>{
   const row=e.target.closest('.row'), field=e.target.dataset.field;
   if(!row||!field)return;
   state[row.dataset.kind][row.dataset.index][field]=e.target.value;
-  if (field === 'owner') commitEdit();
+  if (field === 'amountMode') {
+    if (e.target.value === 'limit') expandedExpenses.add(state.expenses[row.dataset.index].id);
+    drawRows('expenses');
+    document.querySelector(`.expense[data-index="${row.dataset.index}"] [data-field=amountMode]`).focus();
+  }
+  if (field === 'owner' || field === 'amountMode') commitEdit();
   if(row.dataset.kind==='people'&&field==='name')drawRows('expenses');
   update();save();
 });
 document.addEventListener('click', e=>{
   const button=e.target.closest('button');
   if(!button)return;
+  if (button.classList.contains('amountToggle')) {
+    const id = state.expenses[button.closest('.row').dataset.index].id;
+    const opening = !expandedExpenses.has(id);
+    if (opening) expandedExpenses.add(id);
+    else expandedExpenses.delete(id);
+    button.setAttribute('aria-expanded', String(opening));
+    $(button.getAttribute('aria-controls')).hidden = !opening;
+    return;
+  }
   commitEdit();
   if(button.id==='addPerson'||button.id==='addExpense'){
     const person=button.id==='addPerson', kind=person?'people':'expenses';
