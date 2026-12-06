@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Version history | Household finance calculator</title>
-  <link rel="stylesheet" href="style.css">
+  <script src="appearance.js"></script><link rel="stylesheet" href="style.css">
 </head>
 <body><main class="guide">
   <nav class="toolbar" aria-label="Calculator tools">
@@ -12,6 +12,16 @@
     <a href="instructions.html">Instructions</a>
   </nav>
   <h1>Version history</h1>
+  <h2>1.4.0</h2>
+  <ul>
+    <li>Added an optional Savings section alongside the household bills and joint transfers. Add multiple named accounts per person or assign an account to Joint. A distribution bar shows each owner’s total balance and percentage of household savings.</li>
+    <li>Choose among three contribution plans. Reach a target splits the remaining gap by income through a chosen month. Save a percentage lets each person use their income or their income after their share of expenses. Flat amount accepts a monthly cash contribution per person.</li>
+    <li>For target and percentage plans, each person can keep pence or round their contribution down, up, or to the nearest £1, £10 or £100. The monthly total shows the resulting contributions.</li>
+    <li>Added a Projection tab with month-by-month contributions and balances. Target plans show the projected surplus or shortfall at the deadline. Percentage and flat plans start with 12 months and remember their own forecast end months.</li>
+    <li>Optional savings interest starts at an editable 3% AER. The forecast compounds interest monthly on the opening balance before adding the top-up, and shows both monthly and total interest earned.</li>
+    <li>All four calculator sections can collapse independently. Pin a section to remember its open or closed state. People, Expenses and Joint account transfers start pinned.</li>
+    <li>Added a Settings cog at the start of the toolbar with previews for Original green, Black on white and White on charcoal. The chosen colour mode is saved and carries through to Instructions and Version history.</li>
+  </ul>
   <h2>1.3.0</h2>
   <ul>
     <li>Select a calculated amount to show or hide its inputs in the expenses list.</li>

@@ -8,6 +8,8 @@ try {
   const saved = JSON.parse(localStorage.getItem(key));
   if (Array.isArray(saved?.people) && Array.isArray(saved?.expenses)) state = saved;
 } catch {}
+migrateSavingsAccounts(state.savings);
+migratePercentagePlan(state.savings);
 const expandedExpenses = new Set(state.expenses.filter(e => e.amountMode === 'limit' && expensePennies(e) === null).map(e => e.id));
 const money = n => (n < 0 ? '−' : '') + '£' + (Math.abs(n)/100).toLocaleString('en-GB',{minimumFractionDigits:n%100 ? 2 : 0});
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -80,6 +82,7 @@ function update() {
     return '<tr><td>'+esc(personName(p))+'</td><td>'+(c.ready?money(c.targets[i]):'—')+'</td><td>'+(c.validExpenses?money(paid):'—')+'</td><td>'+(c.ready&&!c.invalid?money(due):'—')+'</td></tr>';
   }).join('');
   $('joint').textContent=c.ready&&!c.invalid?money(net):'—';
+  updateSavings(c);
 }
 function render(){drawRows('people');drawRows('expenses');update();}
 const revisions = [JSON.stringify(state)];
@@ -106,6 +109,7 @@ function restoreEdit(direction) {
   const id = row && state[kind][row.dataset.index].id;
   revision = next;
   state = JSON.parse(revisions[revision]);
+  drawSavings();
   render();
   if (field && kind) {
     const index = state[kind].findIndex(item => item.id === id);
@@ -121,7 +125,7 @@ document.addEventListener('keydown', e => {
   if (e.isComposing || e.altKey) return;
   const key = e.key.toLowerCase();
   if (!e.ctrlKey && !e.metaKey) {
-    if (key === 'enter' && e.target.matches('input[data-field]')) commitEdit();
+    if (key === 'enter' && e.target.matches('input[data-field], #savingsPlan input')) commitEdit();
     return;
   }
   if (key !== 'z' && key !== 'y') return;
@@ -139,11 +143,13 @@ document.addEventListener('input', e=>{
   }
   if (field === 'owner' || field === 'amountMode') commitEdit();
   if(row.dataset.kind==='people'&&field==='name')drawRows('expenses');
+  if(row.dataset.kind==='people'&&field==='name')drawSavings();
   update();save();
 });
 document.addEventListener('click', e=>{
   const button=e.target.closest('button');
   if(!button)return;
+  if(button.closest('#savingsPlan'))return;
   if (button.classList.contains('amountToggle')) {
     const id = state.expenses[button.closest('.row').dataset.index].id;
     const opening = !expandedExpenses.has(id);
@@ -157,15 +163,52 @@ document.addEventListener('click', e=>{
   if(button.id==='addPerson'||button.id==='addExpense'){
     const person=button.id==='addPerson', kind=person?'people':'expenses';
     state[kind].push({id:crypto.randomUUID(),name:'',amount:'0',...(person?{mode:'Round'}:{owner:'joint'})});
+    if(person)drawSavings();
     render();$(kind).querySelector('.row:last-child input').focus();
   } else {
     const row=button.closest('.row');
     if(!row)return;
     const list=state[row.dataset.kind];
     if(button.dataset.mode){list[row.dataset.index].mode=button.dataset.mode;update();}
-    else {list.splice(Number(row.dataset.index),1);render();}
+    else {list.splice(Number(row.dataset.index),1);drawSavings();render();}
   }
   commitEdit();
   save();
 });
+function setupSectionPin(button) {
+  const panel = button.closest('details');
+  const storageKey = 'household-finance.section.' + button.dataset.section;
+  let pinned = button.dataset.section !== 'savings';
+  try {
+    const saved = localStorage.getItem(storageKey);
+    if (saved === 'unpinned') pinned = false;
+    if (saved === 'open' || saved === 'closed') {
+      pinned = true;
+      panel.open = saved === 'open';
+    }
+  } catch {}
+
+  function storePreference() {
+    const value = pinned ? (panel.open ? 'open' : 'closed') : 'unpinned';
+    try { localStorage.setItem(storageKey, value); } catch {}
+  }
+  function showPin() {
+    button.textContent = pinned ? 'Pinned' : 'Pin';
+    button.setAttribute('aria-pressed', String(pinned));
+    button.title = pinned ? 'Unpin to use the default view next time' : 'Pin to remember whether this section is open';
+  }
+  showPin();
+  button.addEventListener('click', event => {
+    event.preventDefault();
+    event.stopPropagation();
+    pinned = !pinned;
+    showPin();
+    storePreference();
+  });
+  panel.addEventListener('toggle', () => {
+    if (pinned) storePreference();
+  });
+}
+document.querySelectorAll('.sectionPin').forEach(setupSectionPin);
+drawSavings();
 render();

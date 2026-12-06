@@ -1,17 +1,41 @@
 <!doctype html>
-<html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Household finance calculator</title><link rel="stylesheet" href="style.css"><script defer src="calculate.js"></script><script defer src="app.js"></script></head>
+<html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Household finance calculator</title><script src="appearance.js"></script><link rel="stylesheet" href="style.css"><script defer src="calculate.js"></script><script defer src="savings.js"></script><script defer src="app.js"></script></head>
 <body><main>
 <header><span class="mark" aria-hidden="true">÷</span><h1>Household finance calculator</h1></header>
 <nav class="toolbar" aria-label="Calculator tools">
+  <button type="button" id="settingsToggle" aria-label="Settings" title="Settings" aria-controls="appearanceSettings" aria-expanded="false">
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="m10 2-.5 2.5-2 .9-2.2-1.3-2 3.5 1.9 1.6-.2 2.3-2.2 1.2 1.4 3.8 2.5-.4 1.7 1.5.1 2.6 4 .7 1-2.4 2.2-.6 2 1.5 2.6-3.1-1.6-2 .6-2.2 2.3-.9-.7-4-2.6-.2-1.4-1.8.4-2.4-3.8-1.4-1.2 2.1-2.3.2Z"/><circle cx="12" cy="11.5" r="3.2"/></svg>
+  </button>
   <a href="instructions.html">Instructions</a>
   <a href="history.html">Version history</a>
-  <span class="version">Version 1.3.0</span>
+  <span class="version">Version 1.4.0</span>
 </nav>
-<div class="panels">
-<section><div class="heading"><h2>People</h2><button id="addPerson">+ Add person</button></div>
-<div class="rows" id="people"></div><div class="foot"><span>Total income</span><strong id="income"></strong></div><p class="warning" id="shareWarning" role="status"></p></section>
-<section><div class="heading"><h2>Expenses</h2><button id="addExpense">+ Add expense</button></div>
-<div class="rows" id="expenses"></div><div class="foot"><span>Total expenditure</span><strong id="total"></strong></div><div class="shares"><b>Share of expenditure</b><div id="targets"></div></div></section>
+<div id="appearanceSettings" class="panel" hidden>
+  <fieldset class="appearanceChoices"><legend>Settings · Colour mode</legend>
+    <label><input type="radio" name="appearance" value="original"> <span aria-hidden="true" class="sample original">Aa</span> Original green</label>
+    <label><input type="radio" name="appearance" value="paper"> <span aria-hidden="true" class="sample paper">Aa</span> Black on white</label>
+    <label><input type="radio" name="appearance" value="charcoal"> <span aria-hidden="true" class="sample charcoal">Aa</span> White on charcoal</label>
+  </fieldset>
 </div>
-<section class="resolve"><div class="heading"><h2>Joint account transfers</h2></div><p id="transferWarning" role="status" class="warning"></p><div class="scroll"><table><thead><tr><th>Person</th><th>Share of expenditure</th><th>Paid directly</th><th>Transfer to Joint</th></tr></thead><tbody id="transfers"></tbody></table></div><div class="foot"><b>Total to Joint</b><strong id="joint"></strong></div><small>A negative transfer means the person is owed money.</small></section>
+<div class="panels">
+<details class="panel" open><summary><h2>People</h2><button type="button" class="sectionPin" data-section="people" aria-label="Remember People section state">Pin</button></summary><div class="heading panelActions"><button id="addPerson">+ Add person</button></div>
+<div class="rows" id="people"></div><div class="foot"><span>Total income</span><strong id="income"></strong></div><p class="warning" id="shareWarning" role="status"></p></details>
+<details class="panel" open><summary><h2>Expenses</h2><button type="button" class="sectionPin" data-section="expenses" aria-label="Remember Expenses section state">Pin</button></summary><div class="heading panelActions"><button id="addExpense">+ Add expense</button></div>
+<div class="rows" id="expenses"></div><div class="foot"><span>Total expenditure</span><strong id="total"></strong></div><div class="shares"><b>Share of expenditure</b><div id="targets"></div></div></details>
+</div>
+<details class="panel resolve" open><summary><h2>Joint account transfers</h2><button type="button" class="sectionPin" data-section="transfers" aria-label="Remember Joint account transfers section state">Pin</button></summary><p id="transferWarning" role="status" class="warning"></p><div class="scroll"><table><thead><tr><th>Person</th><th>Share of expenditure</th><th>Paid directly</th><th>Transfer to Joint</th></tr></thead><tbody id="transfers"></tbody></table></div><div class="foot"><b>Total to Joint</b><strong id="joint"></strong></div><small>A negative transfer means the person is owed money.</small></details>
+<details class="panel savings"><summary><h2>Savings</h2><button type="button" class="sectionPin" data-section="savings" aria-label="Remember Savings section state">Pin</button></summary><div role="tablist" aria-label="Savings views" class="savingTabs">
+  <button type="button" id="planTab" role="tab" aria-selected="true" aria-controls="savingsPlan">Savings plan</button>
+  <button type="button" id="projectionTab" role="tab" aria-selected="false" aria-controls="projectionPanel" tabindex="-1">Projection</button>
+</div>
+<div id="savingsPlan" role="tabpanel" aria-labelledby="planTab"></div>
+<div id="projectionPanel" hidden role="tabpanel" aria-labelledby="projectionTab" tabindex="0">
+  <label id="projectionMonthField" hidden>Target month<input type="month" id="projectionMonth"></label>
+  <div class="interestControls">
+    <label><input type="checkbox" id="includeAer"> Include savings interest (AER)</label>
+    <label id="aerField" hidden>Annual equivalent rate (%) <input id="aerRate" inputmode="decimal" value="3" aria-describedby="interestTiming"></label>
+  </div>
+  <small id="interestTiming" hidden>Interest is credited on the opening balance each month, then your monthly contribution is added.</small>
+  <p id="savingProjection"></p><div id="projectionSchedule"></div>
+</div></details>
 <p class="save" id="save"></p></main></body></html>

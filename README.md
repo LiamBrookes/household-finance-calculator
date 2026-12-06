@@ -2,6 +2,14 @@
 
 Split shared household expenses by income and see how much each person should transfer to the joint account. A negative transfer means the person has already paid more than their share.
 
+## New in 1.4.0
+
+- **Savings accounts.** Track multiple named accounts per person and joint accounts. The savings bar shows each owner’s combined balance and percentage.
+- **Contribution plans.** Split a savings target by income, set a percentage per person before or after their share of expenses, or enter a flat monthly amount per person. Target and percentage plans support exact pence or rounding down, up or to the nearest £1, £10 or £100.
+- **Monthly projections.** See cumulative contributions and balances through the target month, including any surplus or shortfall. Percentage and flat plans each remember a separate end month and initially show 12 months. Enable interest at an editable 3% AER to see monthly and total earnings. Each month’s top-up joins the balance after interest is credited.
+- **Section controls.** Collapse any section and pin it to remember its state. People, Expenses and Joint account transfers start pinned. Savings starts collapsed and unpinned.
+- **Colour settings.** The toolbar’s Settings cog offers previews of Original green, Black on white and White on charcoal. The calculator remembers the selection and applies it to the instructions and version history.
+
 ## Run on Windows
 
 Download **Household Finance Calculator.exe** from the repository's Releases page and double-click it. The calculator runs locally in an Edge app window, or in your default browser if Edge is unavailable. Edits are saved in that browser profile.
