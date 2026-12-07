@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Household finance calculator</title><script src="appearance.js"></script><link rel="stylesheet" href="style.css"><script defer src="calculate.js"></script><script defer src="savings.js"></script><script defer src="app.js"></script></head>
+<html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Household finance calculator</title><script src="appearance.js"></script><link rel="stylesheet" href="style.css"><script defer src="calculate.js"></script><script defer src="savings.js"></script><script defer src="app.js"></script><script defer src="backup.js"></script></head>
 <body><main>
 <header><span class="mark" aria-hidden="true">÷</span><h1>Household finance calculator</h1></header>
 <nav class="toolbar" aria-label="Calculator tools">
@@ -8,7 +8,7 @@
   </button>
   <a href="instructions.html">Instructions</a>
   <a href="history.html">Version history</a>
-  <span class="version">Version 1.4.0</span>
+  <span class="version">Version 1.5.0</span>
 </nav>
 <div id="appearanceSettings" class="panel" hidden>
   <fieldset class="appearanceChoices"><legend>Settings · Colour mode</legend>
@@ -16,6 +16,15 @@
     <label><input type="radio" name="appearance" value="paper"> <span aria-hidden="true" class="sample paper">Aa</span> Black on white</label>
     <label><input type="radio" name="appearance" value="charcoal"> <span aria-hidden="true" class="sample charcoal">Aa</span> White on charcoal</label>
   </fieldset>
+  <div class="settingFields">
+    <label>Text size<select id="textSize"><option value="standard">Standard</option><option value="large">Large</option><option value="extra">Extra large</option></select></label>
+    <label>Amount format<select id="amountFormat"><option value="compact">Show pence when needed (£150)</option><option value="fixed">Always show pence (£150.00)</option></select></label>
+  </div>
+  <h3>Household backup</h3>
+  <p>Save your people, expenses, savings accounts and contribution plan to a file.</p>
+  <div class="backupActions"><button type="button" id="exportBackup">Download backup</button><label>Restore from file<input type="file" id="backupFile" accept=".json,application/json"></label></div>
+  <p id="backupPreview" role="status"></p>
+  <div id="restoreActions" hidden><button type="button" id="restoreBackup">Replace household</button> <button type="button" id="cancelRestore">Cancel</button></div>
 </div>
 <div class="panels">
 <details class="panel" open><summary><h2>People</h2><button type="button" class="sectionPin" data-section="people" aria-label="Remember People section state">Pin</button></summary><div class="heading panelActions"><button id="addPerson">+ Add person</button></div>
@@ -35,7 +44,54 @@
     <label><input type="checkbox" id="includeAer"> Include savings interest (AER)</label>
     <label id="aerField" hidden>Annual equivalent rate (%) <input id="aerRate" inputmode="decimal" value="3" aria-describedby="interestTiming"></label>
   </div>
-  <small id="interestTiming" hidden>Interest is credited on the opening balance each month, then your monthly contribution is added.</small>
+  <label id="interestTiming" hidden>Monthly top-up timing<select id="topUpTiming"><option value="end">End of month · after interest</option><option value="start">Start of month · before interest</option></select></label>
   <p id="savingProjection"></p><div id="projectionSchedule"></div>
 </div></details>
-<p class="save" id="save"></p></main></body></html>
+<p class="save" id="save"></p>
+<dialog id="personProfile" class="panel" aria-labelledby="profileTitle">
+  <form id="profileForm">
+    <h2 id="profileTitle">Person profile</h2>
+    <label>Name<input id="profileName" autofocus></label>
+    <label>Income source<select id="profileIncomeSource">
+      <option value="manual">Manual monthly income</option>
+      <option value="salary">UK salary profile</option>
+    </select></label>
+    <label id="profileManualFields">Monthly take-home pay (£)<input id="profileManualPay" inputmode="decimal"></label>
+    <div id="profileSalaryFields" hidden>
+      <label>Gross annual salary (£)<input id="profileSalary" inputmode="decimal"></label>
+      <label>Income Tax region<select id="profileTaxRegion">
+        <option value="restOfUk">England, Wales or Northern Ireland</option>
+        <option value="scotland">Scotland</option>
+      </select></label>
+      <label>Employee pension contribution (% of gross salary)<input id="profilePensionRate" inputmode="decimal" aria-describedby="profilePensionHelp"></label>
+      <small id="profilePensionHelp">Uses a net pay arrangement. The contribution is deducted before Income Tax.</small>
+      <label>Student loan plan<select id="profileStudentLoan">
+        <option value="none">None</option>
+        <option value="1">Plan 1</option>
+        <option value="2">Plan 2</option>
+        <option value="4">Plan 4 (Scotland)</option>
+        <option value="5">Plan 5</option>
+      </select></label>
+      <label class="profileCheckbox"><input type="checkbox" id="profilePostgraduateLoan"> Postgraduate loan</label>
+      <p id="profileEstimate" role="status"></p>
+      <small>2026–27 estimate for one salaried job using standard tax allowances and employee National Insurance.</small>
+    </div>
+    <label>Monthly income rounding<select id="profileRounding">
+      <option value="exact">Keep pence</option>
+      <option value="nearest">Round to nearest</option>
+      <option value="floor">Floor (down)</option>
+      <option value="ceil">Ceil (up)</option>
+    </select></label>
+    <label id="profileIncrementField" hidden>Rounding increment<select id="profileIncrement">
+      <option value="1">£1</option>
+      <option value="10">£10</option>
+      <option value="100">£100</option>
+    </select></label>
+    <small id="profileBudgetIncome" role="status" hidden></small>
+    <div class="heading profileActions">
+      <button type="button" id="cancelProfile">Cancel</button>
+      <button type="submit">Save profile</button>
+    </div>
+  </form>
+</dialog>
+</main></body></html>

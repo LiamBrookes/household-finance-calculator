@@ -19,16 +19,6 @@ function migratePercentagePlan(plan) {
   delete plan.basis;
 }
 
-function roundContribution(amount, contribution) {
-  const step = Number(contribution?.increment ?? 1) * 100;
-  switch (contribution?.rounding) {
-    case 'floor': return Math.floor(amount / step) * step;
-    case 'ceil': return Math.ceil(amount / step) * step;
-    case 'nearest': return Math.round(amount / step) * step;
-    default: return amount;
-  }
-}
-
 function contributionRow(person, plan) {
   const contribution = plan.contributions[person.id];
   const heading = '<fieldset class="savingFields contributionRow" data-contributor="'+esc(person.id)+'"><legend>'+esc(personName(person))+'</legend>';
@@ -110,11 +100,11 @@ function drawSavingDistribution(accounts, balances, saved) {
 function percentageContribution(person, contribution, expensesReady, expenseShare) {
   const rate = pennies(contribution.percent);
   if (rate===0) return 0;
-  const income = pennies(person.amount);
+  const income = monthlyIncome(person);
   const afterExpenses = contribution.basis==='remaining';
   if (rate===null || rate>10000 || income===null || (afterExpenses && !expensesReady)) return null;
   const base = afterExpenses ? Math.max(0,income-expenseShare) : income;
-  return roundContribution(Math.round(base * rate / 10000),contribution);
+  return roundMoney(Math.round(base * rate / 10000),contribution);
 }
 
 function updateSavings(c) {
@@ -141,7 +131,7 @@ function updateSavings(c) {
       monthly = Math.ceil(Math.max(0,target-saved)/months);
       if (c.validIncome && c.gap===0) {
         const allocation = calculate(state.people,[{amount:(monthly/100).toFixed(2),owner:'joint'}]);
-        const amounts = state.people.map((p,i)=>roundContribution(allocation.targets[i],plan.contributions[p.id]));
+        const amounts = state.people.map((p,i)=>roundMoney(allocation.targets[i],plan.contributions[p.id]));
         monthly = amounts.reduce((sum,n)=>sum+n,0);
         split = state.people.map((p,i)=>personName(p)+' '+money(amounts[i])).join(' · ');
       } else split = 'Check income shares to see the contribution per person.';
@@ -169,6 +159,8 @@ function updateSavings(c) {
   let schedule = '';
   const includeInterest = plan.includeAer === true;
   const rate = plan.aerRate ?? '3';
+  const startOfMonth = plan.topUpTiming==='start';
+  $('topUpTiming').value = startOfMonth ? 'start' : 'end';
   $('includeAer').checked = includeInterest;
   $('aerField').hidden = $('interestTiming').hidden = !includeInterest;
   if ($('aerRate').value!==rate) $('aerRate').value = rate;
@@ -181,7 +173,7 @@ function updateSavings(c) {
     const formatter = new Intl.DateTimeFormat('en-GB',{month:'short',year:'numeric'});
     const rows = [];
     for (let i=0; i<months; i++) {
-      const interest = Math.round(balance * monthlyRate);
+      const interest = Math.round((balance + (startOfMonth ? monthly : 0)) * monthlyRate);
       totalInterest += interest;
       balance += interest + monthly;
       if (!Number.isSafeInteger(balance)) break;
@@ -244,6 +236,14 @@ document.addEventListener('click', e=>{
 });
 
 document.addEventListener('input', e=>{
+  if (e.target.id==='topUpTiming') {
+    const plan = state.savings ??= defaultSavings();
+    plan.topUpTiming = e.target.value;
+    commitEdit();
+    updateSavings(calculate(state.people,state.expenses));
+    save();
+    return;
+  }
   if (e.target.id==='includeAer' || e.target.id==='aerRate') {
     const plan = state.savings ??= defaultSavings();
     if (e.target.id==='includeAer') {

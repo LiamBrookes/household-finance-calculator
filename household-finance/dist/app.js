@@ -11,7 +11,15 @@ try {
 migrateSavingsAccounts(state.savings);
 migratePercentagePlan(state.savings);
 const expandedExpenses = new Set(state.expenses.filter(e => e.amountMode === 'limit' && expensePennies(e) === null).map(e => e.id));
-const money = n => (n < 0 ? '−' : '') + '£' + (Math.abs(n)/100).toLocaleString('en-GB',{minimumFractionDigits:n%100 ? 2 : 0});
+let fixedPence = false;
+try { fixedPence = localStorage.getItem('household-finance.amountFormat')==='fixed'; } catch {}
+$('amountFormat').value = fixedPence ? 'fixed' : 'compact';
+$('amountFormat').addEventListener('change', e=>{
+  fixedPence = e.target.value==='fixed';
+  try { localStorage.setItem('household-finance.amountFormat',e.target.value); } catch {}
+  update();
+});
+const money = n => (n < 0 ? '−' : '') + '£' + (Math.abs(n)/100).toLocaleString('en-GB',{minimumFractionDigits:fixedPence || n%100 ? 2 : 0});
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const modes = ['Round','Floor','Ceil'];
 const personName = p => p.name.trim() || 'Unnamed person';
@@ -35,22 +43,128 @@ function expenseAmountFields(expense, index) {
   return mode + amount;
 }
 const trash = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 9v9m4-9v9"/></svg>';
+const profileDialog = $('personProfile');
+let profileIndex;
+let profileRevisions = [];
+let profileRevision = 0;
+
+function readProfile() {
+  return {
+    name:$('profileName').value,
+    amount:$('profileManualPay').value,
+    incomeSource:$('profileIncomeSource').value,
+    annualSalary:$('profileSalary').value,
+    taxRegion:$('profileTaxRegion').value,
+    pensionRate:$('profilePensionRate').value,
+    studentLoanPlan:$('profileStudentLoan').value,
+    postgraduateLoan:$('profilePostgraduateLoan').checked,
+    incomeRounding:{rounding:$('profileRounding').value,increment:$('profileIncrement').value}
+  };
+}
+
+function previewProfile() {
+  const salary = $('profileIncomeSource').value==='salary';
+  $('profileSalaryFields').hidden = !salary;
+  $('profileManualFields').hidden = salary;
+  for (const [input, enabled] of [[$('profileManualPay'),!salary],[$('profileSalary'),salary]]) {
+    input.disabled = !enabled;
+    input.setCustomValidity(enabled && pennies(input.value)===null ? 'Enter a non-negative amount with up to two decimal places.' : '');
+  }
+  const details = readProfile();
+  const estimate = salaryEstimate(details);
+  const pension = $('profilePensionRate');
+  pension.disabled = !salary;
+  const rate = pennies(details.pensionRate);
+  const pensionError = rate===null || rate>10000 ? 'Enter a percentage from 0 to 100 with up to two decimal places.'
+    : estimate?.net<0 ? 'The deductions exceed monthly pay. Enter a lower pension percentage.' : '';
+  pension.setCustomValidity(salary ? pensionError : '');
+  $('profileEstimate').textContent = estimate
+    && !pensionError
+    ? 'Estimated monthly take-home pay '+money(estimate.net)+' · Income Tax '+money(estimate.tax)+' · National Insurance '+money(estimate.ni)+
+      ' · Pension '+money(estimate.pension)+' · Student loan '+money(estimate.studentLoan)+' · Postgraduate loan '+money(estimate.postgraduateLoan)
+    : pensionError || 'Enter a gross annual salary to estimate take-home pay.';
+  const roundingEnabled = details.incomeRounding.rounding!=='exact';
+  $('profileIncrementField').hidden = !roundingEnabled;
+  const budgetIncome = monthlyIncome(details);
+  $('profileBudgetIncome').hidden = !roundingEnabled || budgetIncome===null;
+  $('profileBudgetIncome').textContent = budgetIncome===null ? '' : 'Monthly income used for bills and savings: '+money(budgetIncome);
+}
+
+function writeProfile(person) {
+  $('profileName').value = person?.name ?? '';
+  $('profileIncomeSource').value = person?.incomeSource ?? 'manual';
+  $('profileManualPay').value = person?.amount ?? '0';
+  $('profileSalary').value = person?.annualSalary ?? '';
+  $('profileTaxRegion').value = person?.taxRegion ?? 'restOfUk';
+  $('profilePensionRate').value = person?.pensionRate ?? (person ? '0' : '5');
+  $('profileStudentLoan').value = person?.studentLoanPlan ?? 'none';
+  $('profilePostgraduateLoan').checked = person?.postgraduateLoan ?? false;
+  $('profileRounding').value = person?.incomeRounding?.rounding ?? 'exact';
+  $('profileIncrement').value = person?.incomeRounding?.increment ?? '1';
+  previewProfile();
+}
+
+function openProfile(index) {
+  profileIndex = index;
+  const person = state.people[index];
+  $('profileTitle').textContent = person ? 'Edit profile' : 'Add person';
+  writeProfile(person);
+  profileRevisions = [JSON.stringify(readProfile())];
+  profileRevision = 0;
+  profileDialog.showModal();
+}
+
+function commitProfileEdit() {
+  profileRevision = recordRevision(profileRevisions,profileRevision,JSON.stringify(readProfile()));
+}
+
+function restoreProfileEdit(direction) {
+  commitProfileEdit();
+  const next = profileRevision + direction;
+  if (next < 0 || next >= profileRevisions.length) return;
+  profileRevision = next;
+  writeProfile(JSON.parse(profileRevisions[profileRevision]));
+  const active = document.activeElement;
+  if (active.closest('#profileSalaryFields[hidden], #profileManualFields[hidden]')) $('profileIncomeSource').focus();
+  else if (active.closest('#profileIncrementField[hidden]')) $('profileRounding').focus();
+}
+
+$('profileForm').addEventListener('input',previewProfile);
+$('profileForm').addEventListener('change',commitProfileEdit);
+$('cancelProfile').addEventListener('click',()=>profileDialog.close());
+$('profileForm').addEventListener('submit',event=>{
+  event.preventDefault();
+  const person = state.people[profileIndex] ?? {id:crypto.randomUUID(),mode:'Round'};
+  const updated = {...person,...readProfile()};
+  commitEdit();
+  state.people[profileIndex] = updated;
+  commitEdit();
+  profileDialog.close();
+  drawSavings();
+  render();
+  save();
+  $('people').querySelector(`[data-index="${profileIndex}"] [data-edit-profile]`).focus();
+});
+
 function drawRows(kind) {
   const person = kind === 'people', type = person ? 'person' : 'expense';
-  const labels = person ? ['Name','Income (£)','Share','Rounding'] : ['Expense','Amount mode','Amount (£)','Assigned to'];
+  const labels = person ? ['Name','Monthly income (£)','Share','Share rounding'] : ['Expense','Amount mode','Amount (£)','Assigned to'];
   $(kind).innerHTML = '<div class="labels '+type+'">'+labels.map(l=>'<span>'+l+'</span>').join('')+'</div>'+state[kind].map((r,i) => {
     const other = person ? '<span class="percent"></span><div class="seg" role="group" aria-label="Rounding">'+modes.map(m=>'<button data-mode="'+m+'">'+m+'</button>').join('')+'</div>' :
       '<label><span class="mobileLabel">Assigned to</span><select aria-label="Assigned to" data-field="owner">'+options(r)+'</select></label>';
-    const amount = person ? field(r,'amount',labels[1]) : expenseAmountFields(r,i);
+    const name = person ? '<strong class="personName">'+esc(personName(r))+'</strong>' : field(r,'name',labels[0]);
+    const amount = person ? '<span><span class="mobileLabel">Monthly income (£)</span><span class="profileIncome"></span></span>' : expenseAmountFields(r,i);
     const details = !person && r.amountMode === 'limit'
       ? '<div id="expense-details-'+i+'" class="limitInputs"'+(expandedExpenses.has(r.id)?'':' hidden')+'>'+field(r,'limit','Limit or target (£)')+field(r,'left','Current balance or available credit (£)')+'<small class="limitError"></small></div>' : '';
-    return '<div class="row '+type+'" data-kind="'+kind+'" data-index="'+i+'">'+field(r,'name',labels[0])+amount+other+'<button class="del" aria-label="Remove '+type+' '+(i+1)+'">'+trash+'</button>'+details+'</div>';
+    const remove = '<button class="del" aria-label="Remove '+type+' '+(i+1)+'">'+trash+'</button>';
+    const actions = person ? '<div class="personActions"><button type="button" data-edit-profile aria-label="Edit profile for '+esc(personName(r))+'">Edit profile</button>'+remove+'</div>' : remove;
+    return '<div class="row '+type+'" data-kind="'+kind+'" data-index="'+i+'">'+name+amount+other+actions+details+'</div>';
   }).join('');
 }
 function update() {
   const {people,expenses} = state;
   const c = calculate(people,expenses);
-  $('income').textContent=people.some(p=>pennies(p.amount)===null)?'—':money(c.income);
+  $('income').textContent=c.incomes.includes(null)?'—':money(c.income);
   $('total').textContent=c.validExpenses?money(c.total):'—';
   $('shareWarning').textContent=!c.validIncome?'Enter valid incomes with a positive group total.':c.gap?'Shares total '+(100-c.gap)+'%. Adjust a rounding choice to reach 100%.':'';
   $('transferWarning').textContent=[!c.validExpenses?'Enter expense amounts in pounds, with up to two decimal places.':'',c.invalid?'Reassign each Invalid expense to calculate joint transfers.':''].filter(Boolean).join(' ');
@@ -60,6 +174,8 @@ function update() {
       input.setCustomValidity(pennies(input.value)===null?'Use a non-negative amount with up to two decimal places.':'');
     });
     if (row.dataset.kind==='people') {
+      const income = c.incomes[row.dataset.index];
+      row.querySelector('.profileIncome').textContent = income===null ? '—' : money(income);
       row.querySelector('.percent').textContent=c.validIncome?c.shares[row.dataset.index]+'%':'—';
       row.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===r.mode));
     } else {
@@ -88,13 +204,16 @@ function render(){drawRows('people');drawRows('expenses');update();}
 const revisions = [JSON.stringify(state)];
 let revision = 0;
 
+function recordRevision(history, current, snapshot) {
+  if (snapshot === history[current]) return current;
+  history.splice(current + 1);
+  history.push(snapshot);
+  if (history.length > 101) history.shift();
+  return history.length - 1;
+}
+
 function commitEdit() {
-  const snapshot = JSON.stringify(state);
-  if (snapshot === revisions[revision]) return;
-  revisions.splice(revision + 1);
-  revisions.push(snapshot);
-  if (revisions.length > 101) revisions.shift();
-  revision = revisions.length - 1;
+  revision = recordRevision(revisions,revision,JSON.stringify(state));
 }
 
 function restoreEdit(direction) {
@@ -130,7 +249,9 @@ document.addEventListener('keydown', e => {
   }
   if (key !== 'z' && key !== 'y') return;
   e.preventDefault();
-  restoreEdit(key === 'y' || e.shiftKey ? 1 : -1);
+  const direction = key === 'y' || e.shiftKey ? 1 : -1;
+  if (profileDialog.open) restoreProfileEdit(direction);
+  else restoreEdit(direction);
 });
 document.addEventListener('input', e=>{
   const row=e.target.closest('.row'), field=e.target.dataset.field;
@@ -141,15 +262,17 @@ document.addEventListener('input', e=>{
     drawRows('expenses');
     document.querySelector(`.expense[data-index="${row.dataset.index}"] [data-field=amountMode]`).focus();
   }
-  if (field === 'owner' || field === 'amountMode') commitEdit();
-  if(row.dataset.kind==='people'&&field==='name')drawRows('expenses');
-  if(row.dataset.kind==='people'&&field==='name')drawSavings();
+  if (e.target.tagName==='SELECT') commitEdit();
   update();save();
 });
 document.addEventListener('click', e=>{
   const button=e.target.closest('button');
   if(!button)return;
-  if(button.closest('#savingsPlan'))return;
+  if(button.closest('#savingsPlan, #personProfile'))return;
+  if (button.id==='addPerson' || button.hasAttribute('data-edit-profile')) {
+    openProfile(button.id==='addPerson' ? state.people.length : Number(button.closest('.row').dataset.index));
+    return;
+  }
   if (button.classList.contains('amountToggle')) {
     const id = state.expenses[button.closest('.row').dataset.index].id;
     const opening = !expandedExpenses.has(id);
@@ -160,11 +283,9 @@ document.addEventListener('click', e=>{
     return;
   }
   commitEdit();
-  if(button.id==='addPerson'||button.id==='addExpense'){
-    const person=button.id==='addPerson', kind=person?'people':'expenses';
-    state[kind].push({id:crypto.randomUUID(),name:'',amount:'0',...(person?{mode:'Round'}:{owner:'joint'})});
-    if(person)drawSavings();
-    render();$(kind).querySelector('.row:last-child input').focus();
+  if(button.id==='addExpense'){
+    state.expenses.push({id:crypto.randomUUID(),name:'',amount:'0',owner:'joint'});
+    render();$('expenses').querySelector('.row:last-child input').focus();
   } else {
     const row=button.closest('.row');
     if(!row)return;

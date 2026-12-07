@@ -2,6 +2,13 @@
 
 Split shared household expenses by income and see how much each person should transfer to the joint account. A negative transfer means the person has already paid more than their share.
 
+## New in 1.5.0
+
+- Add or edit people in a profile pop-up. Enter monthly take-home pay directly or estimate it from a UK salary using 2026–27 tax and National Insurance rates, workplace pension contributions, and student and postgraduate loan repayments.
+- Keep exact pence or round monthly income up, down, or to the nearest £1, £10 or £100 for household calculations. Use undo and redo while editing a profile or after saving it.
+- Adjust text size and choose whether whole-pound amounts always display pence. Export a household backup and preview its contents before restoring.
+- Choose whether monthly savings top-ups occur before or after interest is credited in the projection.
+
 ## New in 1.4.0
 
 - **Savings accounts.** Track multiple named accounts per person and joint accounts. The savings bar shows each owner’s combined balance and percentage.
