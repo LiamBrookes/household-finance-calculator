@@ -8,7 +8,7 @@
   </button>
   <a href="instructions.html">Instructions</a>
   <a href="history.html">Version history</a>
-  <span class="version">Version 1.5.0</span>
+  <span class="version">Version 1.6.0</span>
 </nav>
 <div id="appearanceSettings" class="panel" hidden>
   <fieldset class="appearanceChoices"><legend>Settings · Colour mode</legend>
@@ -32,7 +32,7 @@
 <details class="panel" open><summary><h2>Expenses</h2><button type="button" class="sectionPin" data-section="expenses" aria-label="Remember Expenses section state">Pin</button></summary><div class="heading panelActions"><button id="addExpense">+ Add expense</button></div>
 <div class="rows" id="expenses"></div><div class="foot"><span>Total expenditure</span><strong id="total"></strong></div><div class="shares"><b>Share of expenditure</b><div id="targets"></div></div></details>
 </div>
-<details class="panel resolve" open><summary><h2>Joint account transfers</h2><button type="button" class="sectionPin" data-section="transfers" aria-label="Remember Joint account transfers section state">Pin</button></summary><p id="transferWarning" role="status" class="warning"></p><div class="scroll"><table><thead><tr><th>Person</th><th>Share of expenditure</th><th>Paid directly</th><th>Transfer to Joint</th></tr></thead><tbody id="transfers"></tbody></table></div><div class="foot"><b>Total to Joint</b><strong id="joint"></strong></div><small>A negative transfer means the person is owed money.</small></details>
+<details class="panel resolve" open><summary><h2>Joint account transfers</h2><button type="button" class="sectionPin" data-section="transfers" aria-label="Remember Joint account transfers section state">Pin</button></summary><p id="transferWarning" role="status" class="warning"></p><div class="scroll"><table><thead><tr><th>Person</th><th>Share of expenditure</th><th>Paid directly</th><th>Transfer to Joint</th><th>Left after bills and savings</th></tr></thead><tbody id="transfers"></tbody></table></div><div class="foot"><b>Total to Joint</b><strong id="joint"></strong></div><small>A negative transfer means the person is owed money. The amount left uses monthly income minus their full share of bills and planned savings.</small><small id="remainingNote" hidden>Complete the Savings plan to see how much is left.</small></details>
 <details class="panel savings"><summary><h2>Savings</h2><button type="button" class="sectionPin" data-section="savings" aria-label="Remember Savings section state">Pin</button></summary><div role="tablist" aria-label="Savings views" class="savingTabs">
   <button type="button" id="planTab" role="tab" aria-selected="true" aria-controls="savingsPlan">Savings plan</button>
   <button type="button" id="projectionTab" role="tab" aria-selected="false" aria-controls="projectionPanel" tabindex="-1">Projection</button>
@@ -55,16 +55,43 @@
     <label>Income source<select id="profileIncomeSource">
       <option value="manual">Manual monthly income</option>
       <option value="salary">UK salary profile</option>
+      <option value="soleTrader">Self-employed (sole trader)</option>
     </select></label>
     <label id="profileManualFields">Monthly take-home pay (£)<input id="profileManualPay" inputmode="decimal"></label>
     <div id="profileSalaryFields" hidden>
       <label>Gross annual salary (£)<input id="profileSalary" inputmode="decimal"></label>
+      <label>Employee pension contribution (% of gross salary)<input id="profilePensionRate" inputmode="decimal" aria-describedby="profilePensionHelp"></label>
+      <small id="profilePensionHelp">Uses a net pay arrangement. The contribution is deducted before Income Tax.</small>
+    </div>
+    <div id="profileTradeFields" class="profileFields" hidden>
+      <label>How to estimate profit<select id="tradeBasis">
+        <option value="profit">Annual taxable profit</option>
+        <option value="dayRate">Day rate and expenses</option>
+      </select></label>
+      <label id="tradeProfitField">Annual taxable profit (£)<input id="tradeProfit" inputmode="decimal"></label>
+      <div id="tradeDayFields" class="profileFields" hidden>
+        <label>Day rate (£)<input id="tradeDayRate" inputmode="decimal"></label>
+        <label>How to enter billable days<select id="tradeDaysBasis">
+          <option value="annual">Days per year</option>
+          <option value="monthly">Days per working month</option>
+        </select></label>
+        <label id="tradeAnnualDaysField">Expected billable days per year<input id="tradeDays" inputmode="numeric"></label>
+        <div id="tradeMonthlyDaysFields" class="profileFields" hidden>
+          <label>Billable days per working month<input id="tradeDaysPerMonth" inputmode="numeric"></label>
+          <label>Working months per year<input id="tradeWorkingMonths" inputmode="numeric"></label>
+        </div>
+        <small id="tradeDaysAverage" role="status" hidden></small>
+        <label>Annual allowable business expenses (£)<input id="tradeExpenses" inputmode="decimal" placeholder="0"></label>
+      </div>
+      <label>Personal pension you pay per month (£)<input id="tradePension" inputmode="decimal" placeholder="0"></label>
+      <small>Uses relief at source. Enter what leaves your bank account.</small>
+      <label>Fixed monthly income for bills (£, optional)<input id="tradeBudget" inputmode="decimal" placeholder="Use estimated income"></label>
+    </div>
+    <div id="profileTaxFields" class="profileFields" hidden>
       <label>Income Tax region<select id="profileTaxRegion">
         <option value="restOfUk">England, Wales or Northern Ireland</option>
         <option value="scotland">Scotland</option>
       </select></label>
-      <label>Employee pension contribution (% of gross salary)<input id="profilePensionRate" inputmode="decimal" aria-describedby="profilePensionHelp"></label>
-      <small id="profilePensionHelp">Uses a net pay arrangement. The contribution is deducted before Income Tax.</small>
       <label>Student loan plan<select id="profileStudentLoan">
         <option value="none">None</option>
         <option value="1">Plan 1</option>
@@ -73,9 +100,11 @@
         <option value="5">Plan 5</option>
       </select></label>
       <label class="profileCheckbox"><input type="checkbox" id="profilePostgraduateLoan"> Postgraduate loan</label>
-      <p id="profileEstimate" role="status"></p>
-      <small>2026–27 estimate for one salaried job using standard tax allowances and employee National Insurance.</small>
     </div>
+    <p id="profileEstimate" role="status" hidden></p>
+    <small id="profileSalaryNote" hidden>2026–27 estimate for one salaried job using standard tax allowances and employee National Insurance.</small>
+    <div id="tradeEstimate" role="status" hidden></div>
+    <small id="tradeNote" hidden>2026–27 estimate for sole-trader income only. The reserve averages the annual liability over 12 months. Payment dates, payments on account and pension annual allowance charges are outside this estimate.</small>
     <label>Monthly income rounding<select id="profileRounding">
       <option value="exact">Keep pence</option>
       <option value="nearest">Round to nearest</option>

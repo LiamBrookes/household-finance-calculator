@@ -2,6 +2,12 @@
 
 Split shared household expenses by income and see how much each person should transfer to the joint account. A negative transfer means the person has already paid more than their share.
 
+## New in 1.6.0
+
+- Estimate sole-trader income from annual taxable profit or a day rate and allowable expenses. Enter billable days annually or per working month and see the average over the year.
+- Estimate the HMRC reserve for Income Tax, Class 4 National Insurance and student or postgraduate loan repayments. Include a relief-at-source pension and use either the estimated monthly income or a fixed household budget amount.
+- See what each person has left after their share of bills and planned savings. The in-app version history now includes GitHub push dates.
+
 ## New in 1.5.0
 
 - Add or edit people in a profile pop-up. Enter monthly take-home pay directly or estimate it from a UK salary using 2026–27 tax and National Insurance rates, workplace pension contributions, and student and postgraduate loan repayments.
@@ -33,4 +39,4 @@ Open `household-finance/dist/index.html` in a modern browser. To build the execu
 
 ## Updating the version history
 
-For each version you push, add an entry at the top of `household-finance/dist/history.html` describing the user-visible changes. Update the toolbar version in `index.html` and the assembly version in `desktop/Launcher.cs`, then rebuild the Windows executable.
+For each version you push, add an entry at the top of `household-finance/dist/history.html` with its GitHub push date and user-visible changes. Update the toolbar version in `index.html` and the assembly version in `desktop/Launcher.cs`, then rebuild the Windows executable.

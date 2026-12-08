@@ -15,12 +15,16 @@ function parseBackup(text) {
     requireValid(new Set(rows.map(row=>row.id)).size===rows.length);
   }
   requireValid(household.people.every(p=>p.id!=='joint' && modes.includes(p.mode) &&
-    [undefined,'manual','salary'].includes(p.incomeSource) &&
+    [undefined,'manual','salary','soleTrader'].includes(p.incomeSource) &&
     [undefined,'restOfUk','scotland'].includes(p.taxRegion) &&
     (p.annualSalary===undefined || typeof p.annualSalary==='string') &&
     (p.pensionRate===undefined || typeof p.pensionRate==='string') &&
     [undefined,'none','1','2','4','5'].includes(p.studentLoanPlan) &&
     (p.postgraduateLoan===undefined || typeof p.postgraduateLoan==='boolean') &&
+    (p.trade===undefined || (strings(p.trade,['basis','profit','dayRate','days','expenses','pension','monthlyBudget']) &&
+      ['profit','dayRate'].includes(p.trade.basis) &&
+      [undefined,'annual','monthly'].includes(p.trade.daysBasis) &&
+      [p.trade.daysPerMonth,p.trade.workingMonths].every(value=>value===undefined || typeof value==='string'))) &&
     (p.incomeRounding===undefined || (record(p.incomeRounding) &&
       ['exact','nearest','floor','ceil'].includes(p.incomeRounding.rounding) &&
       ['1','10','100'].includes(p.incomeRounding.increment)))));

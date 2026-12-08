@@ -15,6 +15,8 @@
 .version { margin-left: auto; font-size: .875rem; }
 .guide { max-width: 52rem; }
 .guide h2 { margin-top: 1.5rem; }
+.guide h2:has(time) { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .8rem; }
+.guide h2 time { font: 400 .95rem 'Segoe UI',Arial,sans-serif; letter-spacing: normal; }
 .guide p, .guide li { line-height: 1.65; }
 .guide li + li { margin-top: .4rem; }
 
@@ -46,7 +48,8 @@
 .panel[open] > summary { margin-bottom: 14px; }
 .panelActions { justify-content: flex-end; }
 .panel.resolve { background: #edf5ee; border-color: #a5c2af; }
-.resolve small { display: block; }
+.resolve small:not([hidden]) { display: block; }
+.resolve .jointTransfer { font-weight: 700; }
 .savings { margin-top: 20px; }
 .interestControls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 20px; margin: 12px 0; }
 .interestControls input[type=checkbox] { width: auto; }
@@ -117,6 +120,8 @@
 #personProfile { width: min(34rem,calc(100% - 24px)); max-height: calc(100% - 24px); }
 #personProfile::backdrop { background: rgb(0 0 0 / .55); }
 #profileForm, #profileForm label:not([hidden], .profileCheckbox), #profileSalaryFields:not([hidden]) { display: grid; gap: .5rem; }
+.profileFields:not([hidden]) { display: grid; gap: .5rem; }
+#tradeEstimate p { margin: .35rem 0; }
 #profileForm { gap: .8rem; }
 #profileForm .profileCheckbox { display: flex; align-items: center; gap: .5rem; }
 .profileCheckbox input { width: auto; margin: 0; }

@@ -44,6 +44,9 @@ function expenseAmountFields(expense, index) {
 }
 const trash = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 9v9m4-9v9"/></svg>';
 const profileDialog = $('personProfile');
+const tradeFields = {basis:'tradeBasis',profit:'tradeProfit',dayRate:'tradeDayRate',days:'tradeDays',
+  daysBasis:'tradeDaysBasis',daysPerMonth:'tradeDaysPerMonth',workingMonths:'tradeWorkingMonths',
+  expenses:'tradeExpenses',pension:'tradePension',monthlyBudget:'tradeBudget'};
 let profileIndex;
 let profileRevisions = [];
 let profileRevision = 0;
@@ -58,19 +61,69 @@ function readProfile() {
     pensionRate:$('profilePensionRate').value,
     studentLoanPlan:$('profileStudentLoan').value,
     postgraduateLoan:$('profilePostgraduateLoan').checked,
+    trade:Object.fromEntries(Object.entries(tradeFields).map(([key,id])=>[key,$(id).value])),
     incomeRounding:{rounding:$('profileRounding').value,increment:$('profileIncrement').value}
   };
 }
 
+function previewTrade(details) {
+  const enabled = details.incomeSource==='soleTrader';
+  const {trade} = details;
+  const dayRate = trade.basis==='dayRate';
+  const monthlyDays = trade.daysBasis==='monthly';
+  const daysPerMonth = billableDays(trade.daysPerMonth,31);
+  const months = billableDays(trade.workingMonths,12);
+  const days = expectedBillableDays(trade);
+  $('profileTradeFields').hidden = $('tradeNote').hidden = $('tradeEstimate').hidden = !enabled;
+  $('tradeProfitField').hidden = dayRate;
+  $('tradeDayFields').hidden = !dayRate;
+  $('tradeAnnualDaysField').hidden = monthlyDays;
+  $('tradeMonthlyDaysFields').hidden = !monthlyDays;
+  $('tradeDaysAverage').hidden = days===null;
+  if (days!==null) $('tradeDaysAverage').textContent = days+' billable days per year · '+(days/12).toLocaleString('en-GB',{maximumFractionDigits:2})+' per month on average across the year';
+  const fields = [
+    ['profit',!dayRate,pennies(trade.profit.replace(/^-/,'')),'Enter a profit or loss in pounds.'],
+    ['dayRate',dayRate,pennies(trade.dayRate),'Enter a non-negative day rate in pounds.'],
+    ['days',dayRate&&!monthlyDays,days,'Enter a whole number from 0 to 366.'],
+    ['daysPerMonth',dayRate&&monthlyDays,daysPerMonth,'Enter a whole number from 0 to 31.'],
+    ['workingMonths',dayRate&&monthlyDays,months,'Enter a whole number from 0 to 12.'],
+    ['expenses',dayRate,pennies(trade.expenses || '0'),'Enter non-negative expenses in pounds.'],
+    ['pension',true,pennies(trade.pension || '0'),'Enter a non-negative pension contribution.'],
+    ['monthlyBudget',true,pennies(trade.monthlyBudget || '0'),'Enter a non-negative monthly amount.']
+  ];
+  for (const [key,visible,value,message] of fields) {
+    const input = $(tradeFields[key]);
+    input.disabled = !enabled || !visible;
+    input.setCustomValidity(!input.disabled && value===null ? message : '');
+  }
+  if (enabled && dayRate && monthlyDays && daysPerMonth!==null && months!==null && days===null) {
+    $('tradeDaysPerMonth').setCustomValidity('The estimated annual total cannot exceed 366 days.');
+  }
+  if (!enabled) return;
+  const e = soleTraderEstimate(details);
+  $('tradeEstimate').innerHTML = e
+    ? '<p><strong>Estimated annual '+(e.profit<0?'loss':'profit')+'</strong> '+money(Math.abs(e.profit))+'</p>'+
+      '<p><strong>HMRC reserve</strong> '+money(e.reserve)+' per year · '+money(Math.round(e.reserve/12))+' per month</p>'+
+      '<p>Annual breakdown · Income Tax '+money(e.tax)+' · Class 4 National Insurance '+money(e.ni)+
+      ' · Student loan '+money(e.studentLoan)+' · Postgraduate loan '+money(e.postgraduateLoan)+'</p>'+
+      '<p><strong>Personal pension per month</strong> '+money(Math.round(e.cashPension/12))+' paid · '+money(Math.round(e.pensionTotal/12))+' into pension with relief</p>'+
+      '<p><strong>Estimated monthly income after reserve and pension</strong> '+money(e.net)+'</p>'
+    : '<p>Enter valid profit or day-rate figures and a pension amount to see the estimate.</p>';
+}
+
 function previewProfile() {
-  const salary = $('profileIncomeSource').value==='salary';
+  const details = readProfile();
+  const salary = details.incomeSource==='salary';
+  const manual = details.incomeSource==='manual';
   $('profileSalaryFields').hidden = !salary;
-  $('profileManualFields').hidden = salary;
-  for (const [input, enabled] of [[$('profileManualPay'),!salary],[$('profileSalary'),salary]]) {
+  $('profileEstimate').hidden = $('profileSalaryNote').hidden = !salary;
+  $('profileManualFields').hidden = !manual;
+  $('profileTaxFields').hidden = manual;
+  for (const [input, enabled] of [[$('profileManualPay'),manual],[$('profileSalary'),salary]]) {
     input.disabled = !enabled;
     input.setCustomValidity(enabled && pennies(input.value)===null ? 'Enter a non-negative amount with up to two decimal places.' : '');
   }
-  const details = readProfile();
+  previewTrade(details);
   const estimate = salaryEstimate(details);
   const pension = $('profilePensionRate');
   pension.disabled = !salary;
@@ -86,7 +139,7 @@ function previewProfile() {
   const roundingEnabled = details.incomeRounding.rounding!=='exact';
   $('profileIncrementField').hidden = !roundingEnabled;
   const budgetIncome = monthlyIncome(details);
-  $('profileBudgetIncome').hidden = !roundingEnabled || budgetIncome===null;
+  $('profileBudgetIncome').hidden = (!roundingEnabled && details.incomeSource!=='soleTrader') || budgetIncome===null;
   $('profileBudgetIncome').textContent = budgetIncome===null ? '' : 'Monthly income used for bills and savings: '+money(budgetIncome);
 }
 
@@ -101,6 +154,8 @@ function writeProfile(person) {
   $('profilePostgraduateLoan').checked = person?.postgraduateLoan ?? false;
   $('profileRounding').value = person?.incomeRounding?.rounding ?? 'exact';
   $('profileIncrement').value = person?.incomeRounding?.increment ?? '1';
+  const tradeDefaults = {basis:'profit',daysBasis:'annual',workingMonths:'12'};
+  for (const [key,id] of Object.entries(tradeFields)) $(id).value = person?.trade?.[key] ?? tradeDefaults[key] ?? '';
   previewProfile();
 }
 
@@ -125,7 +180,9 @@ function restoreProfileEdit(direction) {
   profileRevision = next;
   writeProfile(JSON.parse(profileRevisions[profileRevision]));
   const active = document.activeElement;
-  if (active.closest('#profileSalaryFields[hidden], #profileManualFields[hidden]')) $('profileIncomeSource').focus();
+  if (active.closest('#profileSalaryFields[hidden], #profileManualFields[hidden], #profileTradeFields[hidden], #profileTaxFields[hidden]')) $('profileIncomeSource').focus();
+  else if (active.closest('#tradeProfitField[hidden], #tradeDayFields[hidden]')) $('tradeBasis').focus();
+  else if (active.closest('#tradeAnnualDaysField[hidden], #tradeMonthlyDaysFields[hidden]')) $('tradeDaysBasis').focus();
   else if (active.closest('#profileIncrementField[hidden]')) $('profileRounding').focus();
 }
 
@@ -191,14 +248,17 @@ function update() {
     }
   });
   $('targets').innerHTML=people.map((p,i)=>'<span>'+esc(personName(p))+' <b>'+(c.ready?money(c.targets[i]):'—')+'</b></span>').join('');
+  const contributions = updateSavings(c);
+  const transfersReady = c.ready && !c.invalid;
+  $('remainingNote').hidden = !transfersReady || contributions!==null;
   let net=0;
   $('transfers').innerHTML=people.map((p,i)=>{
     const paid=c.direct.get(p.id), due=c.targets[i]-paid;
     net+=due;
-    return '<tr><td>'+esc(personName(p))+'</td><td>'+(c.ready?money(c.targets[i]):'—')+'</td><td>'+(c.validExpenses?money(paid):'—')+'</td><td>'+(c.ready&&!c.invalid?money(due):'—')+'</td></tr>';
+    const remaining = transfersReady && contributions!==null ? money(c.incomes[i]-c.targets[i]-contributions[i]) : '—';
+    return '<tr><td>'+esc(personName(p))+'</td><td>'+(c.ready?money(c.targets[i]):'—')+'</td><td>'+(c.validExpenses?money(paid):'—')+'</td><td class="jointTransfer">'+(transfersReady?money(due):'—')+'</td><td>'+remaining+'</td></tr>';
   }).join('');
   $('joint').textContent=c.ready&&!c.invalid?money(net):'—';
-  updateSavings(c);
 }
 function render(){drawRows('people');drawRows('expenses');update();}
 const revisions = [JSON.stringify(state)];

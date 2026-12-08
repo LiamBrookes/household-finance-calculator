@@ -14,9 +14,23 @@ const salaryTaxBands = {
 // HMRC 2026–27 annual repayment thresholds in pounds.
 const studentLoanThresholds = {'1':26900,'2':29385,'4':33795,'5':25000};
 
-function loanDeduction(monthlyPay, annualThreshold, rate) {
-  const excess = Math.max(0,monthlyPay-Math.floor(annualThreshold*100/12));
+function loanDeduction(pay, annualThreshold, rate, periods=12) {
+  const excess = Math.max(0,pay-Math.floor(annualThreshold*100/periods));
   return Math.floor(excess*rate/10000)*100;
+}
+
+function incomeTax(pay, taxRegion, grossPension=0) {
+  const adjustedIncome = pay-grossPension;
+  const allowance = Math.max(0,1257000 - Math.floor(Math.max(0,adjustedIncome-10000000)/200)*100);
+  const taxable = Math.max(0,pay-allowance);
+  const bands = taxRegion==='scotland' ? salaryTaxBands.scotland : salaryTaxBands.restOfUk;
+  let tax = 0, lower = 0;
+  for (const [upper,rate] of bands) {
+    const limit = upper*100 + (rate>=20 ? grossPension : 0);
+    tax += Math.max(0,Math.min(taxable,limit)-lower)*rate/100;
+    lower = limit;
+  }
+  return tax;
 }
 
 function salaryEstimate(person) {
@@ -24,23 +38,58 @@ function salaryEstimate(person) {
   const pensionRate = pennies(person.pensionRate ?? '0');
   if (salary===null || pensionRate===null || pensionRate>10000) return null;
   const pensionAnnual = Math.round(salary*pensionRate/10000);
-  const payBeforeTax = salary-pensionAnnual;
-  const allowance = Math.max(0,1257000 - Math.floor(Math.max(0,payBeforeTax-10000000)/200)*100);
-  const taxable = Math.max(0,payBeforeTax-allowance);
-  const bands = person.taxRegion==='scotland' ? salaryTaxBands.scotland : salaryTaxBands.restOfUk;
-  let annualTax = 0, lower = 0;
-  for (const [upper,rate] of bands) {
-    annualTax += Math.max(0,Math.min(taxable,upper*100)-lower)*rate/100;
-    lower = upper*100;
-  }
   const gross = Math.round(salary/12);
-  const tax = Math.round(annualTax/12);
+  const tax = Math.round(incomeTax(salary-pensionAnnual,person.taxRegion)/12);
   const ni = Math.round((Math.max(0,Math.min(gross,418900)-104800)*8 + Math.max(0,gross-418900)*2)/100);
   const pension = Math.round(pensionAnnual/12);
   const threshold = studentLoanThresholds[person.studentLoanPlan];
   const studentLoan = threshold ? loanDeduction(gross,threshold,9) : 0;
   const postgraduateLoan = person.postgraduateLoan ? loanDeduction(gross,21000,6) : 0;
   return {tax, ni, pension, studentLoan, postgraduateLoan, net:gross-tax-ni-pension-studentLoan-postgraduateLoan};
+}
+
+function billableDays(value, maximum=366) {
+  const days = typeof value==='string' && /^\d{1,3}$/.test(value) ? Number(value) : null;
+  return days!==null && days<=maximum ? days : null;
+}
+
+function expectedBillableDays(trade) {
+  if (trade.daysBasis!=='monthly') return billableDays(trade.days);
+  const days = billableDays(trade.daysPerMonth,31);
+  const months = billableDays(trade.workingMonths,12);
+  if (days===null || months===null || days*months>366) return null;
+  return days*months;
+}
+
+function soleTraderEstimate(person) {
+  const trade = person.trade;
+  if (!trade) return null;
+  let profit;
+  if (trade.basis==='dayRate') {
+    const rate = pennies(trade.dayRate), days = expectedBillableDays(trade), expenses = pennies(trade.expenses || '0');
+    if (rate===null || days===null || expenses===null) return null;
+    profit = rate*days-expenses;
+  } else {
+    const entered = trade.profit ?? '';
+    const magnitude = pennies(entered.replace(/^-/,''));
+    if (magnitude===null) return null;
+    profit = entered.startsWith('-') ? -magnitude : magnitude;
+  }
+  const monthlyPension = pennies(trade.pension || '0');
+  if (monthlyPension===null) return null;
+  const cashPension = monthlyPension*12;
+  // Relief at source is limited by relevant earnings, with the usual £3,600 gross minimum.
+  const relievedPension = Math.min(Math.round(cashPension*1.25),Math.max(profit,360000));
+  const pensionTotal = cashPension + Math.round(relievedPension/5);
+  const tax = Math.round(incomeTax(profit,person.taxRegion,relievedPension));
+  const ni = Math.round((Math.max(0,Math.min(profit,5027000)-1257000)*6 + Math.max(0,profit-5027000)*2)/100);
+  const threshold = studentLoanThresholds[person.studentLoanPlan];
+  const repaymentIncome = profit-relievedPension;
+  const studentLoan = threshold ? loanDeduction(repaymentIncome,threshold,9,1) : 0;
+  const postgraduateLoan = person.postgraduateLoan ? loanDeduction(repaymentIncome,21000,6,1) : 0;
+  const reserve = tax+ni+studentLoan+postgraduateLoan;
+  const net = Math.max(0,Math.round((profit-reserve-cashPension)/12));
+  return {profit,tax,ni,studentLoan,postgraduateLoan,reserve,cashPension,pensionTotal,net};
 }
 
 function roundMoney(amount, options) {
@@ -54,6 +103,12 @@ function roundMoney(amount, options) {
 }
 
 function monthlyIncome(person) {
+  if (person.incomeSource==='soleTrader') {
+    const estimate = soleTraderEstimate(person);
+    if (!estimate) return null;
+    const amount = person.trade.monthlyBudget ? pennies(person.trade.monthlyBudget) : estimate.net;
+    return amount===null ? null : roundMoney(amount,person.incomeRounding);
+  }
   const amount = person.incomeSource==='salary' ? salaryEstimate(person)?.net : pennies(person.amount);
   return amount==null || amount<0 ? null : roundMoney(amount,person.incomeRounding);
 }

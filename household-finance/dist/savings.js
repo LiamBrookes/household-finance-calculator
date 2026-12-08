@@ -114,6 +114,7 @@ function updateSavings(c) {
   $('savedTotal').textContent = saved===null ? 'Check balances' : money(saved);
   drawSavingDistribution(plan.accounts,balances,saved);
   let monthly = null, split = '', projection = '';
+  let contributions = Array(state.people.length).fill(0);
   const now = new Date();
   const targetPlan = plan.mode==='target';
   const end = targetPlan ? plan.end : (plan.projectionEnds?.[plan.mode] ?? defaultProjectionEnd(now));
@@ -132,10 +133,17 @@ function updateSavings(c) {
       if (c.validIncome && c.gap===0) {
         const allocation = calculate(state.people,[{amount:(monthly/100).toFixed(2),owner:'joint'}]);
         const amounts = state.people.map((p,i)=>roundMoney(allocation.targets[i],plan.contributions[p.id]));
+        contributions = amounts;
         monthly = amounts.reduce((sum,n)=>sum+n,0);
         split = state.people.map((p,i)=>personName(p)+' '+money(amounts[i])).join(' · ');
-      } else split = 'Check income shares to see the contribution per person.';
-    } else split = 'Enter a target, valid balances and a target month from this month onward.';
+      } else {
+        contributions = null;
+        split = 'Check income shares to see the contribution per person.';
+      }
+    } else {
+      if (plan.target.trim()!=='') contributions = null;
+      split = 'Enter a target, valid balances and a target month from this month onward.';
+    }
   } else {
     monthly = 0;
     const amounts = [];
@@ -145,9 +153,11 @@ function updateSavings(c) {
       const amount = plan.mode==='flat' ? pennies(contribution.flatAmount || '0') : percentageContribution(person,contribution,c.ready,c.targets[i]);
       if (amount===null) {
         monthly = null;
+        contributions = null;
         split = plan.mode==='flat' ? 'Enter a non-negative monthly amount with up to two decimal places for '+personName(person)+'.' : 'Check the percentage, income and expense figures for '+personName(person)+'.';
         break;
       }
+      contributions[i] = amount;
       if (amount===0 && (plan.mode==='flat' || pennies(contribution.percent)===0)) continue;
       monthly += amount;
       amounts.push(personName(person)+' '+money(amount));
@@ -194,6 +204,7 @@ function updateSavings(c) {
   }
   $('savingProjection').textContent = !targetPlan && !(months>0) ? 'Choose this month or a later target month.' : projection || (saved===null ? 'Check the savings account balances.' : split || 'Complete your savings plan to see its projection.');
   $('projectionSchedule').innerHTML = schedule;
+  return contributions;
 }
 
 function selectSavingsTab(tab) {
@@ -229,7 +240,7 @@ document.addEventListener('click', e=>{
   else plan.accounts.splice(Number(button.closest('[data-account]').dataset.account),1);
   commitEdit();
   drawSavings();
-  updateSavings(calculate(state.people,state.expenses));
+  update();
   const focusTarget = adding ? '[data-account="'+(plan.accounts.length-1)+'"] input' : '#addAccount';
   $('savingsPlan').querySelector(focusTarget).focus();
   save();
@@ -240,7 +251,7 @@ document.addEventListener('input', e=>{
     const plan = state.savings ??= defaultSavings();
     plan.topUpTiming = e.target.value;
     commitEdit();
-    updateSavings(calculate(state.people,state.expenses));
+    update();
     save();
     return;
   }
@@ -250,7 +261,7 @@ document.addEventListener('input', e=>{
       plan.includeAer = e.target.checked;
       commitEdit();
     } else plan.aerRate = e.target.value;
-    updateSavings(calculate(state.people,state.expenses));
+    update();
     save();
     return;
   }
@@ -258,7 +269,7 @@ document.addEventListener('input', e=>{
     const plan = state.savings ??= defaultSavings();
     plan.projectionEnds ??= {};
     plan.projectionEnds[plan.mode] = e.target.value;
-    updateSavings(calculate(state.people,state.expenses));
+    update();
     save();
     return;
   }
@@ -284,7 +295,7 @@ document.addEventListener('input', e=>{
     drawSavings();
     $('savingsPlan').querySelector('[data-plan=mode]').focus();
   }
-  updateSavings(calculate(state.people,state.expenses));
+  update();
   if (e.target.tagName==='SELECT') commitEdit();
   save();
 });
