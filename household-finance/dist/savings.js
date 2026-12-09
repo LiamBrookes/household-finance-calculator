@@ -23,15 +23,17 @@ function contributionRow(person, plan) {
   const contribution = plan.contributions[person.id];
   const heading = '<fieldset class="savingFields contributionRow" data-contributor="'+esc(person.id)+'"><legend>'+esc(personName(person))+'</legend>';
   if (plan.mode==='flat') {
-    return heading+'<label>Monthly amount (£)<input data-rate-field="flatAmount" inputmode="decimal" placeholder="0.00" value="'+esc(contribution?.flatAmount ?? '')+'"></label></fieldset>';
+    return heading+'<label>Monthly amount ('+currencySymbol()+')<input data-rate-field="flatAmount" inputmode="decimal" placeholder="0.00" value="'+esc(contribution?.flatAmount ?? '')+'"></label></fieldset>';
   }
   const percentageFields = plan.mode==='percent' ?
     '<label>Income to save (%)<input data-rate-field="percent" inputmode="decimal" value="'+esc(contribution?.percent ?? '0')+'"></label>'+
-    '<label>Calculate from<select data-rate-field="basis"><option value="income">Income</option><option value="remaining"'+(contribution?.basis==='remaining'?' selected':'')+'>Income after share of expenses</option></select></label>' : '';
+    '<label>Calculate from<select data-rate-field="basis"><option value="income">Income</option>'+
+    '<option value="remaining"'+(contribution?.basis==='remaining'?' selected':'')+'>After shared expenses</option>'+
+    '<option value="afterAll"'+(contribution?.basis==='afterAll'?' selected':'')+'>After shared and personal expenses</option></select></label>' : '';
   const rounding = contribution?.rounding ?? 'exact';
-  const modes = [['exact','Keep pence'],['nearest','Round to nearest'],['floor','Floor (down)'],['ceil','Ceil (up)']];
+  const modes = [['exact','Keep exact amount'],['nearest','Round to nearest'],['floor','Floor (down)'],['ceil','Ceil (up)']];
   const options = modes.map(([value,label])=>'<option value="'+value+'"'+(rounding===value?' selected':'')+'>'+label+'</option>').join('');
-  const increments = ['1','10','100'].map(value=>'<option value="'+value+'"'+(contribution?.increment===value?' selected':'')+'>£'+value+'</option>').join('');
+  const increments = ['1','10','100'].map(value=>'<option value="'+value+'"'+(contribution?.increment===value?' selected':'')+'>'+currencySymbol()+value+'</option>').join('');
   return heading+percentageFields+
     '<label>Monthly rounding<select data-rate-field="rounding">'+options+'</select></label>'+
     '<label>Increment<select data-rate-field="increment"'+(rounding==='exact'?' disabled':'')+'>'+increments+'</select></label></fieldset>';
@@ -53,7 +55,7 @@ function accountRow(account, index, people) {
   return '<div class="savingFields accountRow" data-account="'+index+'">'+
     '<label>Account name<input data-account-field="name" value="'+esc(account.name)+'" placeholder="e.g. Cash ISA"></label>'+
     '<label>Owner<select data-account-field="owner">'+options+'</select></label>'+
-    '<label>Balance (£)<input data-account-field="value" inputmode="decimal" value="'+esc(account.value)+'" placeholder="0.00"></label>'+
+    '<label>Balance ('+currencySymbol()+')<input data-account-field="value" inputmode="decimal" value="'+esc(account.value)+'" placeholder="0.00"></label>'+
     '<button type="button" class="del" data-remove-account aria-label="Remove savings account '+(index+1)+'">'+trash+'</button></div>';
 }
 
@@ -65,7 +67,7 @@ function drawSavings() {
   const people = state.people.map(p=>[p.id,personName(p)]);
   const accounts = plan.accounts.map((account,index)=>accountRow(account,index,people)).join('');
   const planFields = plan.mode==='target'
-    ? input('target','Savings target (£)')+input('end','Target month','month')
+    ? input('target','Savings target ('+currencySymbol()+')')+input('end','Target month','month')
     : '';
   $('savingsPlan').innerHTML='<div class="heading"><h3>Already saved</h3><button type="button" id="addAccount">+ Add account</button></div>'+accounts+'<div class="savedSummary"><p>Total saved <strong id="savedTotal"></strong></p><div id="savingDistribution"></div></div>'+
     '<h3>Contribution plan</h3><div class="savingFields">'+select('mode','Plan type',[['target','Reach a target'],['percent','Save a percentage'],['flat','Flat amount']])+planFields+'</div>'+
@@ -97,17 +99,17 @@ function drawSavingDistribution(accounts, balances, saved) {
   container.innerHTML = '<div class="savingBar" aria-hidden="true">'+segments.join('')+'</div><ul aria-label="Savings by owner">'+labels.join('')+'</ul>';
 }
 
-function percentageContribution(person, contribution, expensesReady, expenseShare) {
+function percentageContribution(contribution, income, expensesReady, shared, personal) {
   const rate = pennies(contribution.percent);
   if (rate===0) return 0;
-  const income = monthlyIncome(person);
-  const afterExpenses = contribution.basis==='remaining';
-  if (rate===null || rate>10000 || income===null || (afterExpenses && !expensesReady)) return null;
-  const base = afterExpenses ? Math.max(0,income-expenseShare) : income;
+  const afterExpenses = ['remaining','afterAll'].includes(contribution.basis);
+  const personalShare = contribution.basis==='afterAll' ? personal : 0;
+  if (rate===null || rate>10000 || income===null || (afterExpenses && (!expensesReady || personalShare===null))) return null;
+  const base = afterExpenses ? Math.max(0,income-shared-personalShare) : income;
   return roundMoney(Math.round(base * rate / 10000),contribution);
 }
 
-function updateSavings(c) {
+function updateSavings(c,personal) {
   const plan = state.savings ?? defaultSavings();
   const balances = plan.accounts.map(account=>pennies(account.value || '0'));
   const saved = balances.includes(null) ? null : balances.reduce((sum,n)=>sum+n,0);
@@ -131,7 +133,7 @@ function updateSavings(c) {
     if (target!==null && saved!==null && months>0) {
       monthly = Math.ceil(Math.max(0,target-saved)/months);
       if (c.validIncome && c.gap===0) {
-        const allocation = calculate(state.people,[{amount:(monthly/100).toFixed(2),owner:'joint'}]);
+        const allocation = calculate(state.people,[{amount:(monthly/100).toFixed(2),owner:'joint'}],budgetCurrency());
         const amounts = state.people.map((p,i)=>roundMoney(allocation.targets[i],plan.contributions[p.id]));
         contributions = amounts;
         monthly = amounts.reduce((sum,n)=>sum+n,0);
@@ -150,7 +152,8 @@ function updateSavings(c) {
     for (const [i,person] of state.people.entries()) {
       const contribution = plan.contributions[person.id];
       if (!contribution) continue;
-      const amount = plan.mode==='flat' ? pennies(contribution.flatAmount || '0') : percentageContribution(person,contribution,c.ready,c.targets[i]);
+      const ownExpenses = personal.unassigned ? null : personal.amounts.get(person.id);
+      const amount = plan.mode==='flat' ? pennies(contribution.flatAmount || '0') : percentageContribution(contribution,c.incomes[i],c.ready,c.targets[i],ownExpenses);
       if (amount===null) {
         monthly = null;
         contributions = null;

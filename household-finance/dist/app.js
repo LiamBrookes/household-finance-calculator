@@ -8,6 +8,7 @@ try {
   const saved = JSON.parse(localStorage.getItem(key));
   if (Array.isArray(saved?.people) && Array.isArray(saved?.expenses)) state = saved;
 } catch {}
+state.personalExpenses ??= [];
 migrateSavingsAccounts(state.savings);
 migratePercentagePlan(state.savings);
 const expandedExpenses = new Set(state.expenses.filter(e => e.amountMode === 'limit' && expensePennies(e) === null).map(e => e.id));
@@ -19,7 +20,26 @@ $('amountFormat').addEventListener('change', e=>{
   try { localStorage.setItem('household-finance.amountFormat',e.target.value); } catch {}
   update();
 });
-const money = n => (n < 0 ? '−' : '') + '£' + (Math.abs(n)/100).toLocaleString('en-GB',{minimumFractionDigits:fixedPence || n%100 ? 2 : 0});
+const budgetCurrency = () => state.currency ?? 'GBP';
+const currencyFormatters = new Map();
+function currencyFormatter(currency, digits=0) {
+  const id = currency+digits;
+  if (!currencyFormatters.has(id)) currencyFormatters.set(id,new Intl.NumberFormat('en-GB',{
+    style:'currency', currency, minimumFractionDigits:digits, maximumFractionDigits:digits
+  }));
+  return currencyFormatters.get(id);
+}
+const currencySymbol = () => currencyFormatter(budgetCurrency()).formatToParts(0).find(part=>part.type==='currency').value;
+const money = (n,currency=budgetCurrency()) => currencyFormatter(currency,fixedPence || n%100 ? 2 : 0).format(n/100).replace(/^-/,'−');
+const ukMoney = n => money(n,'GBP');
+$('budgetCurrency').addEventListener('change', e=>{
+  commitEdit();
+  state.currency = e.target.value;
+  commitEdit();
+  drawSavings();
+  render();
+  save();
+});
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const modes = ['Round','Floor','Ceil'];
 const personName = p => p.name.trim() || 'Unnamed person';
@@ -27,9 +47,10 @@ function save() {
   try {localStorage.setItem(key, JSON.stringify(state)); $('save').textContent='Saved in this browser';}
   catch { $('save').textContent='Browser storage unavailable. Changes last for this session.'; }
 }
-function options(e) {
-  const opts = [['joint','Joint'], ...state.people.filter(p => p.name.trim() || p.id===e.owner).map(p => [p.id,personName(p)])];
-  if (!opts.some(([id]) => id === e.owner)) opts.push([e.owner,'Invalid']);
+function options(e, personal=false) {
+  const people = state.people.filter(p=>personal || p.name.trim() || p.id===e.owner).map(p=>[p.id,personName(p)]);
+  const opts = personal ? people : [['joint','Joint'],...people];
+  if (!opts.some(([id]) => id === e.owner)) opts.unshift([e.owner,personal?'Assign a person':'Invalid']);
   return opts.map(([id,name]) => '<option value="'+esc(id)+'" '+(id===e.owner?'selected':'')+'>'+esc(name)+'</option>').join('');
 }
 function field(row,field,label) {
@@ -39,7 +60,8 @@ function field(row,field,label) {
 function expenseAmountFields(expense, index) {
   const calculated = expense.amountMode === 'limit';
   const mode = '<label><span class="mobileLabel">Amount mode</span><select aria-label="Amount mode" data-field="amountMode"><option value="manual">Enter amount</option><option value="limit"'+(calculated?' selected':'')+'>Calculate the difference</option></select></label>';
-  const amount = calculated ? '<span><span class="mobileLabel">Amount (£)</span><button type="button" class="amountToggle" aria-expanded="'+expandedExpenses.has(expense.id)+'" aria-controls="expense-details-'+index+'"><span class="srOnly">Calculation details for '+esc(expense.name || 'expense')+', </span><span class="amountValue"></span></button></span>' : field(expense,'amount','Amount (£)');
+  const label = 'Amount ('+currencySymbol()+')';
+  const amount = calculated ? '<span><span class="mobileLabel">'+label+'</span><button type="button" class="amountToggle" aria-expanded="'+expandedExpenses.has(expense.id)+'" aria-controls="expense-details-'+index+'"><span class="srOnly">Calculation details for '+esc(expense.name || 'expense')+', </span><span class="amountValue"></span></button></span>' : field(expense,'amount',label);
   return mode + amount;
 }
 const trash = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 9v9m4-9v9"/></svg>';
@@ -102,12 +124,12 @@ function previewTrade(details) {
   if (!enabled) return;
   const e = soleTraderEstimate(details);
   $('tradeEstimate').innerHTML = e
-    ? '<p><strong>Estimated annual '+(e.profit<0?'loss':'profit')+'</strong> '+money(Math.abs(e.profit))+'</p>'+
-      '<p><strong>HMRC reserve</strong> '+money(e.reserve)+' per year · '+money(Math.round(e.reserve/12))+' per month</p>'+
-      '<p>Annual breakdown · Income Tax '+money(e.tax)+' · Class 4 National Insurance '+money(e.ni)+
-      ' · Student loan '+money(e.studentLoan)+' · Postgraduate loan '+money(e.postgraduateLoan)+'</p>'+
-      '<p><strong>Personal pension per month</strong> '+money(Math.round(e.cashPension/12))+' paid · '+money(Math.round(e.pensionTotal/12))+' into pension with relief</p>'+
-      '<p><strong>Estimated monthly income after reserve and pension</strong> '+money(e.net)+'</p>'
+    ? '<p><strong>Estimated annual '+(e.profit<0?'loss':'profit')+'</strong> '+ukMoney(Math.abs(e.profit))+'</p>'+
+      '<p><strong>HMRC reserve</strong> '+ukMoney(e.reserve)+' per year · '+ukMoney(Math.round(e.reserve/12))+' per month</p>'+
+      '<p>Annual breakdown · Income Tax '+ukMoney(e.tax)+' · Class 4 National Insurance '+ukMoney(e.ni)+
+      ' · Student loan '+ukMoney(e.studentLoan)+' · Postgraduate loan '+ukMoney(e.postgraduateLoan)+'</p>'+
+      '<p><strong>Personal pension per month</strong> '+ukMoney(Math.round(e.cashPension/12))+' paid · '+ukMoney(Math.round(e.pensionTotal/12))+' into pension with relief</p>'+
+      '<p><strong>Estimated monthly income after reserve and pension</strong> '+ukMoney(e.net)+'</p>'
     : '<p>Enter valid profit or day-rate figures and a pension amount to see the estimate.</p>';
 }
 
@@ -133,12 +155,13 @@ function previewProfile() {
   pension.setCustomValidity(salary ? pensionError : '');
   $('profileEstimate').textContent = estimate
     && !pensionError
-    ? 'Estimated monthly take-home pay '+money(estimate.net)+' · Income Tax '+money(estimate.tax)+' · National Insurance '+money(estimate.ni)+
-      ' · Pension '+money(estimate.pension)+' · Student loan '+money(estimate.studentLoan)+' · Postgraduate loan '+money(estimate.postgraduateLoan)
+    ? 'Estimated monthly take-home pay '+ukMoney(estimate.net)+' · Income Tax '+ukMoney(estimate.tax)+' · National Insurance '+ukMoney(estimate.ni)+
+      ' · Pension '+ukMoney(estimate.pension)+' · Student loan '+ukMoney(estimate.studentLoan)+' · Postgraduate loan '+ukMoney(estimate.postgraduateLoan)
     : pensionError || 'Enter a gross annual salary to estimate take-home pay.';
   const roundingEnabled = details.incomeRounding.rounding!=='exact';
   $('profileIncrementField').hidden = !roundingEnabled;
-  const budgetIncome = monthlyIncome(details);
+  const budgetIncome = monthlyIncome(details,budgetCurrency());
+  $('profileCurrencyWarning').hidden = manual || budgetCurrency()==='GBP';
   $('profileBudgetIncome').hidden = (!roundingEnabled && details.incomeSource!=='soleTrader') || budgetIncome===null;
   $('profileBudgetIncome').textContent = budgetIncome===null ? '' : 'Monthly income used for bills and savings: '+money(budgetIncome);
 }
@@ -156,6 +179,8 @@ function writeProfile(person) {
   $('profileIncrement').value = person?.incomeRounding?.increment ?? '1';
   const tradeDefaults = {basis:'profit',daysBasis:'annual',workingMonths:'12'};
   for (const [key,id] of Object.entries(tradeFields)) $(id).value = person?.trade?.[key] ?? tradeDefaults[key] ?? '';
+  $('profileManualCurrency').textContent = '('+currencySymbol()+')';
+  for (const option of $('profileIncrement').options) option.textContent = currencySymbol()+option.value;
   previewProfile();
 }
 
@@ -203,16 +228,172 @@ $('profileForm').addEventListener('submit',event=>{
   $('people').querySelector(`[data-index="${profileIndex}"] [data-edit-profile]`).focus();
 });
 
+const expenseProfileDialog = $('personalExpenseDialog');
+let expenseProfileOwner = '';
+let expenseDraft = [];
+let expenseRounding;
+let expenseRevisions = [];
+let expenseRevision = 0;
+
+function expenseProfileRows(owner) {
+  return state.personalExpenses.filter(expense=>owner
+    ? expense.owner===owner : !state.people.some(person=>person.id===expense.owner));
+}
+
+function drawPersonalExpenses(personal) {
+  const rows = state.people.map(person=>[person.id,personName(person),personal.amounts.get(person.id)]);
+  if (personal.unassigned) {
+    const values = expenseProfileRows('').map(expense=>pennies(expense.amount));
+    rows.push(['','Unassigned',values.includes(null) ? null : values.reduce((sum,value)=>sum+value,0)]);
+  }
+  $('personalExpenses').innerHTML = rows.map(([owner,name,total])=>
+    '<tr><th scope="row">'+esc(name)+'</th><td>'+(total===null?'—':money(total))+'</td><td>'+
+    '<button type="button" class="editExpenses" data-edit-expenses="'+esc(owner)+'" aria-label="Edit expenses for '+esc(name)+'">Edit expenses</button></td></tr>'
+  ).join('') || '<tr><td colspan="3">Add someone in People to enter personal expenses.</td></tr>';
+}
+
+function previewExpenseProfile() {
+  const groups = new Map();
+  let total = 0, valid = true;
+  for (const expense of expenseDraft) {
+    const amount = pennies(expense.amount);
+    const account = expense.account?.trim() || '';
+    const subtotal = groups.get(account) ?? 0;
+    groups.set(account,amount===null ? NaN : subtotal+amount);
+    if (amount===null) valid = false;
+    else total += amount;
+  }
+  const rounded = roundMoney(total,expenseRounding);
+  $('expenseProfileTotal').textContent = valid ? money(rounded) : '—';
+  $('expenseExactTotal').hidden = !valid || total===rounded;
+  $('expenseExactTotal').textContent = valid ? 'Before rounding '+money(total) : '';
+  $('expenseIncrement').disabled = expenseRounding.rounding==='exact';
+  const accounts = [...groups.keys()].filter(Boolean);
+  $('personalPaymentAccounts').innerHTML = accounts.map(value=>'<option value="'+esc(value)+'"></option>').join('');
+  $('expenseAccountTotals').innerHTML = accounts.length ? [...groups].map(([account,subtotal])=>
+    '<li>'+esc(account || 'No payment account')+' <strong>'+(Number.isNaN(subtotal)?'—':money(subtotal))+'</strong></li>'
+  ).join('') : '';
+}
+
+function expenseOrder() {
+  const entries = expenseDraft.map((expense,index)=>({expense,index}));
+  switch ($('expenseSort').value) {
+    case 'group': return entries.sort((a,b)=>{
+      const first = a.expense.account?.trim() ?? '', second = b.expense.account?.trim() ?? '';
+      return Number(!first)-Number(!second) || first.localeCompare(second,'en-GB',{sensitivity:'base'});
+    });
+    case 'day': return entries.sort((a,b)=>Number(a.expense.paymentDay || 32)-Number(b.expense.paymentDay || 32));
+    case 'cost': return entries.sort((a,b)=>(pennies(b.expense.amount) ?? -1)-(pennies(a.expense.amount) ?? -1));
+    default: return entries;
+  }
+}
+
+function drawExpenseProfile() {
+  $('expenseProfileRows').innerHTML = expenseOrder().map(({expense,index:i})=>
+    '<div class="expenseDraftRow" data-draft-row="'+i+'">'+
+    '<label>Expense name<input data-expense-field="name" required value="'+esc(expense.name)+'"></label>'+
+    '<label>Monthly amount ('+currencySymbol()+')<input data-expense-field="amount" inputmode="decimal" required pattern="[0-9]{1,10}(\\.[0-9]{0,2})?" value="'+esc(expense.amount)+'"></label>'+
+    '<label>Payment account <small>(optional)</small><input data-expense-field="account" list="personalPaymentAccounts" value="'+esc(expense.account ?? '')+'"></label>'+
+    '<label>Payment day <small>(optional)</small><input type="number" min="1" max="31" step="1" data-expense-field="paymentDay" value="'+esc(expense.paymentDay ?? '')+'"></label>'+
+    (expenseProfileOwner ? '' : '<label>Assign to<select data-expense-field="owner" required>'+options(expense,true)+'</select></label>')+
+    '<button class="del" type="button" data-remove-draft aria-label="Remove expense '+(i+1)+'">'+trash+'</button></div>'
+  ).join('');
+  $('expenseRounding').value = expenseRounding.rounding;
+  $('expenseIncrement').value = expenseRounding.increment;
+  previewExpenseProfile();
+}
+
+function openExpenseProfile(owner) {
+  const person = state.people.find(person=>person.id===owner);
+  expenseProfileOwner = owner;
+  expenseDraft = expenseProfileRows(owner).map(expense=>({...expense,owner:owner || ''}));
+  expenseRounding = {...(person?.personalExpenseRounding ?? {rounding:'exact',increment:'1'})};
+  expenseRevisions = [expenseSnapshot()];
+  expenseRevision = 0;
+  $('expenseProfileTitle').textContent = person ? personName(person)+'’s personal expenses' : 'Unassigned personal expenses';
+  $('addPersonalExpense').hidden = !person;
+  $('expenseTotalRounding').hidden = !person;
+  for (const option of $('expenseIncrement').options) option.textContent = currencyFormatter(budgetCurrency()).format(Number(option.value));
+  drawExpenseProfile();
+  expenseProfileDialog.showModal();
+}
+
+function expenseSnapshot() {
+  return JSON.stringify({expenses:expenseDraft,rounding:expenseRounding});
+}
+
+function commitExpenseEdit() {
+  expenseRevision = recordRevision(expenseRevisions,expenseRevision,expenseSnapshot());
+}
+
+function restoreExpenseEdit(direction) {
+  commitExpenseEdit();
+  const next = expenseRevision + direction;
+  if (next<0 || next>=expenseRevisions.length) return;
+  const row = document.activeElement.closest('[data-draft-row]');
+  const field = document.activeElement.dataset.expenseField;
+  expenseRevision = next;
+  const snapshot = JSON.parse(expenseRevisions[next]);
+  expenseDraft = snapshot.expenses;
+  expenseRounding = snapshot.rounding;
+  drawExpenseProfile();
+  if (row) ($('expenseProfileRows').querySelector(`[data-draft-row="${row.dataset.draftRow}"] [data-expense-field="${field}"]`) ?? $('expenseProfileTitle')).focus();
+}
+
+$('expenseProfileForm').addEventListener('input',event=>{
+  if (event.target.id==='expenseRounding' || event.target.id==='expenseIncrement') {
+    expenseRounding = {rounding:$('expenseRounding').value,increment:$('expenseIncrement').value};
+    previewExpenseProfile();
+    return;
+  }
+  const field = event.target.dataset.expenseField;
+  if (!field) return;
+  expenseDraft[event.target.closest('[data-draft-row]').dataset.draftRow][field] = event.target.value;
+  previewExpenseProfile();
+});
+$('expenseProfileForm').addEventListener('change',commitExpenseEdit);
+$('expenseSort').addEventListener('change',drawExpenseProfile);
+$('expenseProfileForm').addEventListener('click',event=>{
+  const button = event.target.closest('#addPersonalExpense, [data-remove-draft]');
+  if (!button) return;
+  commitExpenseEdit();
+  const adding = button.id==='addPersonalExpense';
+  if (adding) expenseDraft.push({id:crypto.randomUUID(),owner:expenseProfileOwner,name:'',amount:'0'});
+  else expenseDraft.splice(Number(button.closest('[data-draft-row]').dataset.draftRow),1);
+  commitExpenseEdit();
+  drawExpenseProfile();
+  if (adding) $('expenseProfileRows').querySelector(`[data-draft-row="${expenseDraft.length-1}"] input`).focus();
+  else ($('addPersonalExpense').hidden ? $('cancelExpenseProfile') : $('addPersonalExpense')).focus();
+});
+$('cancelExpenseProfile').addEventListener('click',()=>expenseProfileDialog.close());
+$('expenseProfileForm').addEventListener('submit',event=>{
+  event.preventDefault();
+  const oldIds = new Set(expenseProfileRows(expenseProfileOwner).map(expense=>expense.id));
+  const edits = new Map(expenseDraft.map(expense=>[expense.id,expense]));
+  commitEdit();
+  state.personalExpenses = state.personalExpenses.flatMap(expense=>
+    oldIds.has(expense.id) ? (edits.has(expense.id) ? [edits.get(expense.id)] : []) : [expense]
+  ).concat(expenseDraft.filter(expense=>!oldIds.has(expense.id)));
+  const person = state.people.find(person=>person.id===expenseProfileOwner);
+  if (person) person.personalExpenseRounding = expenseRounding;
+  commitEdit();
+  expenseProfileDialog.close();
+  update();
+  save();
+  ($('personalExpenses').querySelector(`[data-edit-expenses="${CSS.escape(expenseProfileOwner)}"]`) ?? $('personalExpenses').closest('details').querySelector('summary')).focus();
+});
+
 function drawRows(kind) {
   const person = kind === 'people', type = person ? 'person' : 'expense';
-  const labels = person ? ['Name','Monthly income (£)','Share','Share rounding'] : ['Expense','Amount mode','Amount (£)','Assigned to'];
+  const unit = ' ('+currencySymbol()+')';
+  const labels = person ? ['Name','Monthly income'+unit,'Share','Share rounding'] : ['Expense','Amount mode','Amount'+unit,'Assigned to'];
   $(kind).innerHTML = '<div class="labels '+type+'">'+labels.map(l=>'<span>'+l+'</span>').join('')+'</div>'+state[kind].map((r,i) => {
     const other = person ? '<span class="percent"></span><div class="seg" role="group" aria-label="Rounding">'+modes.map(m=>'<button data-mode="'+m+'">'+m+'</button>').join('')+'</div>' :
       '<label><span class="mobileLabel">Assigned to</span><select aria-label="Assigned to" data-field="owner">'+options(r)+'</select></label>';
     const name = person ? '<strong class="personName">'+esc(personName(r))+'</strong>' : field(r,'name',labels[0]);
-    const amount = person ? '<span><span class="mobileLabel">Monthly income (£)</span><span class="profileIncome"></span></span>' : expenseAmountFields(r,i);
+    const amount = person ? '<span><span class="mobileLabel">'+labels[1]+'</span><span class="profileIncome"></span></span>' : expenseAmountFields(r,i);
     const details = !person && r.amountMode === 'limit'
-      ? '<div id="expense-details-'+i+'" class="limitInputs"'+(expandedExpenses.has(r.id)?'':' hidden')+'>'+field(r,'limit','Limit or target (£)')+field(r,'left','Current balance or available credit (£)')+'<small class="limitError"></small></div>' : '';
+      ? '<div id="expense-details-'+i+'" class="limitInputs"'+(expandedExpenses.has(r.id)?'':' hidden')+'>'+field(r,'limit','Limit or target'+unit)+field(r,'left','Current balance or available credit'+unit)+'<small class="limitError"></small></div>' : '';
     const remove = '<button class="del" aria-label="Remove '+type+' '+(i+1)+'">'+trash+'</button>';
     const actions = person ? '<div class="personActions"><button type="button" data-edit-profile aria-label="Edit profile for '+esc(personName(r))+'">Edit profile</button>'+remove+'</div>' : remove;
     return '<div class="row '+type+'" data-kind="'+kind+'" data-index="'+i+'">'+name+amount+other+actions+details+'</div>';
@@ -220,11 +401,18 @@ function drawRows(kind) {
 }
 function update() {
   const {people,expenses} = state;
-  const c = calculate(people,expenses);
+  const c = calculate(people,expenses,budgetCurrency());
+  const personal = personalExpenseTotals(people,state.personalExpenses);
+  drawPersonalExpenses(personal);
+  const hasCurrencyMismatch = budgetCurrency()!=='GBP' && people.some(p=>['salary','soleTrader'].includes(p.incomeSource));
   $('income').textContent=c.incomes.includes(null)?'—':money(c.income);
   $('total').textContent=c.validExpenses?money(c.total):'—';
-  $('shareWarning').textContent=!c.validIncome?'Enter valid incomes with a positive group total.':c.gap?'Shares total '+(100-c.gap)+'%. Adjust a rounding choice to reach 100%.':'';
-  $('transferWarning').textContent=[!c.validExpenses?'Enter expense amounts in pounds, with up to two decimal places.':'',c.invalid?'Reassign each Invalid expense to calculate joint transfers.':''].filter(Boolean).join(' ');
+  $('shareWarning').textContent=hasCurrencyMismatch?'UK income profiles use GBP. Choose GBP in Settings or enter monthly income manually in '+budgetCurrency()+'.':!c.validIncome?'Enter valid incomes with a positive group total.':c.gap?'Shares total '+(100-c.gap)+'%. Adjust a rounding choice to reach 100%.':'';
+  $('transferWarning').textContent=[!c.validExpenses?'Enter expense amounts with up to two decimal places.':'',c.invalid?'Reassign each Invalid expense to calculate joint transfers.':''].filter(Boolean).join(' ');
+  $('personalExpenseWarning').textContent = [
+    personal.invalidAmount ? 'Enter valid monthly amounts for personal expenses.' : '',
+    personal.unassigned ? 'Assign each personal expense to a person.' : ''
+  ].filter(Boolean).join(' ');
   document.querySelectorAll('.row').forEach(row=>{
     const r=state[row.dataset.kind][row.dataset.index];
     row.querySelectorAll('input[inputmode=decimal]').forEach(input => {
@@ -236,8 +424,9 @@ function update() {
       row.querySelector('.percent').textContent=c.validIncome?c.shares[row.dataset.index]+'%':'—';
       row.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===r.mode));
     } else {
-      row.querySelector('[data-field=owner]').classList.toggle('invalid',r.owner!=='joint'&&!people.some(p=>p.id===r.owner));
-      if (r.amountMode === 'limit') {
+      const assigned = (row.dataset.kind==='expenses' && r.owner==='joint') || people.some(p=>p.id===r.owner);
+      row.querySelector('[data-field=owner]').classList.toggle('invalid',!assigned);
+      if (row.dataset.kind==='expenses' && r.amountMode === 'limit') {
         const amount = expensePennies(r);
         row.querySelector('.amountValue').textContent = amount === null ? 'Enter values' : money(amount);
         const limit = pennies(r.limit), left = pennies(r.left);
@@ -248,19 +437,39 @@ function update() {
     }
   });
   $('targets').innerHTML=people.map((p,i)=>'<span>'+esc(personName(p))+' <b>'+(c.ready?money(c.targets[i]):'—')+'</b></span>').join('');
-  const contributions = updateSavings(c);
+  const contributions = updateSavings(c,personal);
   const transfersReady = c.ready && !c.invalid;
-  $('remainingNote').hidden = !transfersReady || contributions!==null;
   let net=0;
   $('transfers').innerHTML=people.map((p,i)=>{
     const paid=c.direct.get(p.id), due=c.targets[i]-paid;
     net+=due;
-    const remaining = transfersReady && contributions!==null ? money(c.incomes[i]-c.targets[i]-contributions[i]) : '—';
-    return '<tr><td>'+esc(personName(p))+'</td><td>'+(c.ready?money(c.targets[i]):'—')+'</td><td>'+(c.validExpenses?money(paid):'—')+'</td><td class="jointTransfer">'+(transfersReady?money(due):'—')+'</td><td>'+remaining+'</td></tr>';
+    return '<tr><td>'+esc(personName(p))+'</td><td>'+(c.ready?money(c.targets[i]):'—')+'</td><td>'+(c.validExpenses?money(paid):'—')+'</td><td class="jointTransfer">'+(transfersReady?money(due):'—')+'</td></tr>';
   }).join('');
-  $('joint').textContent=c.ready&&!c.invalid?money(net):'—';
+  $('joint').textContent=transfersReady?money(net):'—';
+  drawBudgetBreakdown(c,personal,contributions);
 }
-function render(){drawRows('people');drawRows('expenses');update();}
+
+function drawBudgetBreakdown(c, personal, contributions) {
+  const issues = [
+    !c.ready ? 'Check incomes, shared expenses and share rounding.' : '',
+    personal.unassigned || personal.invalidAmount ? 'Check personal expense amounts and assignments.' : '',
+    contributions===null ? 'Complete the savings plan.' : ''
+  ];
+  $('remainingNote').textContent = state.people.length ? issues.filter(Boolean).join(' ') : 'Add a person to see the monthly breakdown.';
+  $('budgetBreakdown').innerHTML = state.people.map((person,i)=>{
+    const income = c.incomes[i];
+    const shared = c.ready ? c.targets[i] : null;
+    const own = personal.unassigned ? null : personal.amounts.get(person.id);
+    const saving = contributions?.[i] ?? null;
+    const remaining = [income,shared,own,saving].includes(null) ? null : income-shared-own-saving;
+    const cells = [income,shared,own,saving,remaining].map(amount=>'<td>'+(amount===null?'—':money(amount))+'</td>').join('');
+    return '<tr><th scope="row">'+esc(personName(person))+'</th>'+cells+'</tr>';
+  }).join('');
+}
+function render(){
+  $('budgetCurrency').value = budgetCurrency();
+  drawRows('people');drawRows('expenses');update();
+}
 const revisions = [JSON.stringify(state)];
 let revision = 0;
 
@@ -311,6 +520,7 @@ document.addEventListener('keydown', e => {
   e.preventDefault();
   const direction = key === 'y' || e.shiftKey ? 1 : -1;
   if (profileDialog.open) restoreProfileEdit(direction);
+  else if (expenseProfileDialog.open) restoreExpenseEdit(direction);
   else restoreEdit(direction);
 });
 document.addEventListener('input', e=>{
@@ -328,7 +538,11 @@ document.addEventListener('input', e=>{
 document.addEventListener('click', e=>{
   const button=e.target.closest('button');
   if(!button)return;
-  if(button.closest('#savingsPlan, #personProfile'))return;
+  if(button.closest('#savingsPlan, #personProfile, #personalExpenseDialog'))return;
+  if (button.hasAttribute('data-edit-expenses')) {
+    openExpenseProfile(button.dataset.editExpenses);
+    return;
+  }
   if (button.id==='addPerson' || button.hasAttribute('data-edit-profile')) {
     openProfile(button.id==='addPerson' ? state.people.length : Number(button.closest('.row').dataset.index));
     return;

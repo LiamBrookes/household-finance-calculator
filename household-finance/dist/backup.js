@@ -10,6 +10,7 @@ function parseBackup(text) {
   const month = value => value==='' || (typeof value==='string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(value));
   const requireValid = condition => { if (!condition) throw new Error('Invalid household backup'); };
   requireValid(file?.format===backupFormat && file.version===1 && record(household));
+  requireValid(household.currency===undefined || [...$('budgetCurrency').options].some(option=>option.value===household.currency));
   for (const rows of [household.people,household.expenses]) {
     requireValid(Array.isArray(rows) && rows.every(row=>strings(row,['id','name','amount']) && id(row.id)));
     requireValid(new Set(rows.map(row=>row.id)).size===rows.length);
@@ -25,10 +26,17 @@ function parseBackup(text) {
       ['profit','dayRate'].includes(p.trade.basis) &&
       [undefined,'annual','monthly'].includes(p.trade.daysBasis) &&
       [p.trade.daysPerMonth,p.trade.workingMonths].every(value=>value===undefined || typeof value==='string'))) &&
-    (p.incomeRounding===undefined || (record(p.incomeRounding) &&
-      ['exact','nearest','floor','ceil'].includes(p.incomeRounding.rounding) &&
-      ['1','10','100'].includes(p.incomeRounding.increment)))));
+    [p.incomeRounding,p.personalExpenseRounding].every(setting=>setting===undefined || (record(setting) &&
+      ['exact','nearest','floor','ceil'].includes(setting.rounding) &&
+      ['1','10','100'].includes(setting.increment)))));
   requireValid(household.expenses.every(e=>id(e.owner) && [e.limit,e.left].every(v=>v===undefined || typeof v==='string')));
+  household.personalExpenses ??= [];
+  requireValid(Array.isArray(household.personalExpenses) && household.personalExpenses.every(e=>
+    strings(e,['id','name','amount','owner']) && id(e.id) && (e.owner==='' || id(e.owner)) &&
+    (e.account===undefined || typeof e.account==='string') &&
+    (e.paymentDay===undefined || (typeof e.paymentDay==='string' && (e.paymentDay==='' ||
+      (Number.isInteger(Number(e.paymentDay)) && Number(e.paymentDay)>=1 && Number(e.paymentDay)<=31))))));
+  requireValid(new Set(household.personalExpenses.map(e=>e.id)).size===household.personalExpenses.length);
   const plan = household.savings;
   if (plan!==undefined) {
     requireValid(record(plan) && ['flat','target','percent'].includes(plan.mode) && month(plan.end) && typeof plan.target==='string');
@@ -69,7 +77,7 @@ $('backupFile').addEventListener('change', async e=>{
     if (picker.files[0]!==file) return;
     const names = candidate.people.map(personName).join(', ');
     $('backupPreview').textContent = file.name+' contains '+candidate.people.length+' people'+(names?' ('+names+')':'')+
-      ', '+candidate.expenses.length+' expenses and '+(candidate.savings?.accounts.length ?? 0)+' savings accounts. Restoring replaces the current household.';
+      ', '+candidate.expenses.length+' shared expenses, '+candidate.personalExpenses.length+' personal expenses and '+(candidate.savings?.accounts.length ?? 0)+' savings accounts. Budget currency is '+(candidate.currency ?? 'GBP')+'. Restoring replaces the current household.';
     restoreCandidate = candidate;
     $('restoreActions').hidden = false;
   } catch {

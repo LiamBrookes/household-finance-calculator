@@ -102,7 +102,8 @@ function roundMoney(amount, options) {
   }
 }
 
-function monthlyIncome(person) {
+function monthlyIncome(person, currency='GBP') {
+  if (currency!=='GBP' && ['salary','soleTrader'].includes(person.incomeSource)) return null;
   if (person.incomeSource==='soleTrader') {
     const estimate = soleTraderEstimate(person);
     if (!estimate) return null;
@@ -121,8 +122,28 @@ function expensePennies(expense) {
   return limit - left;
 }
 
-function calculate(people, expenses) {
-  const incomes = people.map(monthlyIncome);
+function personalExpenseTotals(people, expenses) {
+  const amounts = new Map(people.map(person=>[person.id,0]));
+  let unassigned = false, invalidAmount = false;
+  for (const expense of expenses) {
+    const amount = pennies(expense.amount);
+    if (amount===null) invalidAmount = true;
+    if (!amounts.has(expense.owner)) {
+      unassigned = true;
+      continue;
+    }
+    const total = amounts.get(expense.owner);
+    amounts.set(expense.owner,amount===null || total===null ? null : total+amount);
+  }
+  for (const person of people) {
+    const exact = amounts.get(person.id);
+    if (exact!==null) amounts.set(person.id,roundMoney(exact,person.personalExpenseRounding));
+  }
+  return {amounts,unassigned,invalidAmount};
+}
+
+function calculate(people, expenses, currency='GBP') {
+  const incomes = people.map(person=>monthlyIncome(person,currency));
   const amounts = expenses.map(expensePennies);
   const sum = list => list.reduce((a,b) => a+b, 0);
   const income = sum(incomes), total = sum(amounts);

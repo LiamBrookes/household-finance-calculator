@@ -8,7 +8,7 @@
   </button>
   <a href="instructions.html">Instructions</a>
   <a href="history.html">Version history</a>
-  <span class="version">Version 1.6.0</span>
+  <span class="version">Version 1.7.0</span>
 </nav>
 <div id="appearanceSettings" class="panel" hidden>
   <fieldset class="appearanceChoices"><legend>Settings · Colour mode</legend>
@@ -18,8 +18,26 @@
   </fieldset>
   <div class="settingFields">
     <label>Text size<select id="textSize"><option value="standard">Standard</option><option value="large">Large</option><option value="extra">Extra large</option></select></label>
-    <label>Amount format<select id="amountFormat"><option value="compact">Show pence when needed (£150)</option><option value="fixed">Always show pence (£150.00)</option></select></label>
+    <label>Font<select id="fontChoice">
+      <option value="original">Original (Segoe UI and Georgia)</option>
+      <option value="segoe">Segoe UI</option>
+      <option value="arial">Arial</option>
+      <option value="verdana">Verdana</option>
+      <option value="georgia">Georgia</option>
+    </select></label>
+    <label>Currency<select id="budgetCurrency" aria-describedby="currencyHelp">
+      <option value="GBP">British pound (GBP)</option>
+      <option value="EUR">Euro (EUR)</option>
+      <option value="USD">US dollar (USD)</option>
+      <option value="CAD">Canadian dollar (CAD)</option>
+      <option value="AUD">Australian dollar (AUD)</option>
+      <option value="NZD">New Zealand dollar (NZD)</option>
+      <option value="CHF">Swiss franc (CHF)</option>
+      <option value="INR">Indian rupee (INR)</option>
+    </select></label>
+    <label>Amount format<select id="amountFormat"><option value="compact">Show decimals when needed</option><option value="fixed">Always show two decimals</option></select></label>
   </div>
+  <p id="currencyHelp">Use one currency for your household. Changing it keeps the numbers you entered and changes their denomination.</p>
   <h3>Household backup</h3>
   <p>Save your people, expenses, savings accounts and contribution plan to a file.</p>
   <div class="backupActions"><button type="button" id="exportBackup">Download backup</button><label>Restore from file<input type="file" id="backupFile" accept=".json,application/json"></label></div>
@@ -29,10 +47,18 @@
 <div class="panels">
 <details class="panel" open><summary><h2>People</h2><button type="button" class="sectionPin" data-section="people" aria-label="Remember People section state">Pin</button></summary><div class="heading panelActions"><button id="addPerson">+ Add person</button></div>
 <div class="rows" id="people"></div><div class="foot"><span>Total income</span><strong id="income"></strong></div><p class="warning" id="shareWarning" role="status"></p></details>
-<details class="panel" open><summary><h2>Expenses</h2><button type="button" class="sectionPin" data-section="expenses" aria-label="Remember Expenses section state">Pin</button></summary><div class="heading panelActions"><button id="addExpense">+ Add expense</button></div>
+<details class="panel" open><summary><h2>Shared expenses</h2><button type="button" class="sectionPin" data-section="expenses" aria-label="Remember Shared expenses section state">Pin</button></summary><div class="heading panelActions"><button id="addExpense">+ Add expense</button></div>
 <div class="rows" id="expenses"></div><div class="foot"><span>Total expenditure</span><strong id="total"></strong></div><div class="shares"><b>Share of expenditure</b><div id="targets"></div></div></details>
 </div>
-<details class="panel resolve" open><summary><h2>Joint account transfers</h2><button type="button" class="sectionPin" data-section="transfers" aria-label="Remember Joint account transfers section state">Pin</button></summary><p id="transferWarning" role="status" class="warning"></p><div class="scroll"><table><thead><tr><th>Person</th><th>Share of expenditure</th><th>Paid directly</th><th>Transfer to Joint</th><th>Left after bills and savings</th></tr></thead><tbody id="transfers"></tbody></table></div><div class="foot"><b>Total to Joint</b><strong id="joint"></strong></div><small>A negative transfer means the person is owed money. The amount left uses monthly income minus their full share of bills and planned savings.</small><small id="remainingNote" hidden>Complete the Savings plan to see how much is left.</small></details>
+<details class="panel personalExpensesPanel" open>
+  <summary><h2>Personal expenses</h2><button type="button" class="sectionPin" data-section="personalExpenses" aria-label="Remember Personal expenses section state">Pin</button></summary>
+  <div class="scroll"><table>
+    <thead><tr><th scope="col">Person</th><th scope="col">Monthly personal expenses</th><th scope="col"><span class="srOnly">Actions</span></th></tr></thead>
+    <tbody id="personalExpenses"></tbody>
+  </table></div>
+  <p id="personalExpenseWarning" class="warning" role="status"></p>
+</details>
+<details class="panel resolve" open><summary><h2>Joint account transfers</h2><button type="button" class="sectionPin" data-section="transfers" aria-label="Remember Joint account transfers section state">Pin</button></summary><p id="transferWarning" role="status" class="warning"></p><div class="scroll"><table><thead><tr><th>Person</th><th>Share of expenditure</th><th>Paid directly</th><th>Transfer to Joint</th></tr></thead><tbody id="transfers"></tbody></table></div><div class="foot"><b>Total to Joint</b><strong id="joint"></strong></div><small>A negative transfer means the person is owed money.</small></details>
 <details class="panel savings"><summary><h2>Savings</h2><button type="button" class="sectionPin" data-section="savings" aria-label="Remember Savings section state">Pin</button></summary><div role="tablist" aria-label="Savings views" class="savingTabs">
   <button type="button" id="planTab" role="tab" aria-selected="true" aria-controls="savingsPlan">Savings plan</button>
   <button type="button" id="projectionTab" role="tab" aria-selected="false" aria-controls="projectionPanel" tabindex="-1">Projection</button>
@@ -47,6 +73,14 @@
   <label id="interestTiming" hidden>Monthly top-up timing<select id="topUpTiming"><option value="end">End of month · after interest</option><option value="start">Start of month · before interest</option></select></label>
   <p id="savingProjection"></p><div id="projectionSchedule"></div>
 </div></details>
+<details class="panel budgetBreakdown" open>
+  <summary><h2>Monthly breakdown</h2><button type="button" class="sectionPin" data-section="breakdown" aria-label="Remember Monthly breakdown section state">Pin</button></summary>
+  <p id="remainingNote" class="warning" role="status"></p>
+  <div class="scroll"><table>
+    <thead><tr><th scope="col">Person</th><th scope="col">Take-home income</th><th scope="col">Share of joint expenses</th><th scope="col">Personal expenses</th><th scope="col">Planned savings</th><th scope="col">What’s left</th></tr></thead>
+    <tbody id="budgetBreakdown"></tbody>
+  </table></div>
+</details>
 <p class="save" id="save"></p>
 <dialog id="personProfile" class="panel" aria-labelledby="profileTitle">
   <form id="profileForm">
@@ -57,7 +91,7 @@
       <option value="salary">UK salary profile</option>
       <option value="soleTrader">Self-employed (sole trader)</option>
     </select></label>
-    <label id="profileManualFields">Monthly take-home pay (£)<input id="profileManualPay" inputmode="decimal"></label>
+    <label id="profileManualFields"><span>Monthly take-home pay <span id="profileManualCurrency">(£)</span></span><input id="profileManualPay" inputmode="decimal"></label>
     <div id="profileSalaryFields" hidden>
       <label>Gross annual salary (£)<input id="profileSalary" inputmode="decimal"></label>
       <label>Employee pension contribution (% of gross salary)<input id="profilePensionRate" inputmode="decimal" aria-describedby="profilePensionHelp"></label>
@@ -106,11 +140,12 @@
     <div id="tradeEstimate" role="status" hidden></div>
     <small id="tradeNote" hidden>2026–27 estimate for sole-trader income only. The reserve averages the annual liability over 12 months. Payment dates, payments on account and pension annual allowance charges are outside this estimate.</small>
     <label>Monthly income rounding<select id="profileRounding">
-      <option value="exact">Keep pence</option>
+      <option value="exact">Keep exact amount</option>
       <option value="nearest">Round to nearest</option>
       <option value="floor">Floor (down)</option>
       <option value="ceil">Ceil (up)</option>
     </select></label>
+    <p id="profileCurrencyWarning" class="warning" hidden>UK estimates are in GBP. To include this person in a household budget in another currency, enter their monthly take-home pay in that currency using Manual monthly income.</p>
     <label id="profileIncrementField" hidden>Rounding increment<select id="profileIncrement">
       <option value="1">£1</option>
       <option value="10">£10</option>
@@ -120,6 +155,38 @@
     <div class="heading profileActions">
       <button type="button" id="cancelProfile">Cancel</button>
       <button type="submit">Save profile</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="personalExpenseDialog" class="panel" aria-labelledby="expenseProfileTitle">
+  <form id="expenseProfileForm">
+    <h2 id="expenseProfileTitle" tabindex="-1">Personal expenses</h2>
+    <label class="expenseSort">Sort by<select id="expenseSort">
+      <option value="entry">Entry order</option>
+      <option value="group">Payment account (group)</option>
+      <option value="day">Payment day (earliest first)</option>
+      <option value="cost">Cost (highest first)</option>
+    </select></label>
+    <div id="expenseProfileRows"></div>
+    <datalist id="personalPaymentAccounts"></datalist>
+    <div class="heading"><button type="button" id="addPersonalExpense">+ Add expense</button></div>
+    <div id="expenseTotalRounding" class="expenseRounding">
+      <label>Total rounding<select id="expenseRounding">
+        <option value="exact">Keep exact amount</option>
+        <option value="nearest">Round to nearest</option>
+        <option value="floor">Floor (down)</option>
+        <option value="ceil">Ceil (up)</option>
+      </select></label>
+      <label>Increment<select id="expenseIncrement">
+        <option value="1">1</option><option value="10">10</option><option value="100">100</option>
+      </select></label>
+      <small id="expenseExactTotal" hidden></small>
+    </div>
+    <p class="foot">Monthly total <strong id="expenseProfileTotal"></strong></p>
+    <ul id="expenseAccountTotals" aria-label="Monthly totals by payment account"></ul>
+    <div class="heading profileActions">
+      <button type="button" id="cancelExpenseProfile">Cancel</button>
+      <button type="submit">Save expenses</button>
     </div>
   </form>
 </dialog>

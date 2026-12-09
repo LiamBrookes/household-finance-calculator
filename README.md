@@ -2,6 +2,12 @@
 
 Split shared household expenses by income and see how much each person should transfer to the joint account. A negative transfer means the person has already paid more than their share.
 
+## New in 1.7.0
+
+- Track personal expenses by person, with optional payment accounts and payment days. Sort by account, day or cost, see account subtotals and round the monthly personal expense total if needed.
+- See take-home income, shared and personal expenses, planned savings and what is left each month. Percentage savings can use income after both types of expense.
+- Choose a household currency and font in Settings. The People section has aligned columns and clearer spacing around the share controls.
+
 ## New in 1.6.0
 
 - Estimate sole-trader income from annual taxable profit or a day rate and allowable expenses. Enter billable days annually or per working month and see the average over the year.

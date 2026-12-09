@@ -1,60 +1,54 @@
 (() => {
-  const key = 'household-finance.appearance';
-  const modes = ['original','paper','charcoal'];
+  const choices = {
+    appearance:['original','paper','charcoal'],
+    textSize:['standard','large','extra'],
+    fontChoice:['original','segoe','arial','verdana','georgia']
+  };
   const root = document.documentElement;
-  function apply(mode) {
-    root.dataset.appearance = modes.includes(mode) ? mode : 'original';
+  const params = new URLSearchParams(location.search);
+  for (const [name,values] of Object.entries(choices)) {
+    let value = params.get(name);
+    try { value ??= localStorage.getItem('household-finance.'+name); } catch {}
+    root.dataset[name] = values.includes(value) ? value : values[0];
   }
-  let saved;
-  try { saved = localStorage.getItem(key); } catch {}
-  apply(new URLSearchParams(location.search).get('appearance') ?? saved);
-  const sizeKey = 'household-finance.textSize';
-  let size = new URLSearchParams(location.search).get('textSize');
-  try { size ??= localStorage.getItem(sizeKey); } catch {}
-  root.dataset.textSize = ['large','extra'].includes(size) ? size : 'standard';
 
   document.addEventListener('DOMContentLoaded', () => {
     function syncLinks() {
-      // Local HTML pages can have separate browser storage. Carry the palette to the guides.
+      // Local HTML pages can have separate browser storage. Carry appearance choices to the guides.
       for (const link of document.querySelectorAll('.toolbar a[href]')) {
         const url = new URL(link.href);
-        url.searchParams.set('appearance',root.dataset.appearance);
-        url.searchParams.set('textSize',root.dataset.textSize);
+        for (const name of Object.keys(choices)) url.searchParams.set(name,root.dataset[name]);
         link.href = url.href;
       }
+    }
+    function saveChoice(name, value) {
+      root.dataset[name] = value;
+      try {
+        localStorage.setItem('household-finance.'+name,value);
+        const url = new URL(location.href);
+        if (url.searchParams.has(name)) {
+          url.searchParams.delete(name);
+          history.replaceState(null,'',url);
+        }
+      } catch {}
+      syncLinks();
     }
     syncLinks();
     const toggle = document.getElementById('settingsToggle');
     if (!toggle) return;
     const panel = document.getElementById('appearanceSettings');
-    const sizeSelect = document.getElementById('textSize');
-    sizeSelect.value = root.dataset.textSize;
-    sizeSelect.addEventListener('change', () => {
-      root.dataset.textSize = sizeSelect.value;
-      try { localStorage.setItem(sizeKey,sizeSelect.value); } catch {}
-      if (location.search) {
-        const url = new URL(location.href);
-        url.searchParams.set('textSize',sizeSelect.value);
-        try { history.replaceState(null,'',url); } catch {}
-      }
-      syncLinks();
-    });
+    for (const name of ['textSize','fontChoice']) {
+      const select = document.getElementById(name);
+      select.value = root.dataset[name];
+      select.addEventListener('change',()=>saveChoice(name,select.value));
+    }
     toggle.addEventListener('click', () => {
       panel.hidden = !panel.hidden;
       toggle.setAttribute('aria-expanded',String(!panel.hidden));
     });
     for (const option of panel.querySelectorAll('input[name=appearance]')) {
       option.checked = option.value===root.dataset.appearance;
-      option.addEventListener('change', () => {
-        apply(option.value);
-        syncLinks();
-        try { localStorage.setItem(key,option.value); } catch {}
-        if (location.search) {
-          const url = new URL(location.href);
-          url.searchParams.delete('appearance');
-          try { history.replaceState(null,'',url); } catch {}
-        }
-      });
+      option.addEventListener('change',()=>saveChoice('appearance',option.value));
     }
   });
 })();
