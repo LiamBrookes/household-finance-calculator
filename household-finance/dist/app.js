@@ -69,6 +69,7 @@ const profileDialog = $('personProfile');
 const tradeFields = {basis:'tradeBasis',profit:'tradeProfit',dayRate:'tradeDayRate',days:'tradeDays',
   daysBasis:'tradeDaysBasis',daysPerMonth:'tradeDaysPerMonth',workingMonths:'tradeWorkingMonths',
   expenses:'tradeExpenses',pension:'tradePension',monthlyBudget:'tradeBudget'};
+const payeFields = {basis:'payeProfitBasis',profit:'payeTradeProfit',rate:'payeDayRate',days:'payeDays',expenses:'payeExpenses',pension:'payePension'};
 let profileIndex;
 let profileRevisions = [];
 let profileRevision = 0;
@@ -84,8 +85,57 @@ function readProfile() {
     studentLoanPlan:$('profileStudentLoan').value,
     postgraduateLoan:$('profilePostgraduateLoan').checked,
     trade:Object.fromEntries(Object.entries(tradeFields).map(([key,id])=>[key,$(id).value])),
+    payeTransition:{
+      enabled:$('includePayeTransition').checked,
+      jobs:[...$('payeJobs').querySelectorAll('[data-paye-job]')].map(row=>
+        Object.fromEntries([...row.querySelectorAll('input')].map(input=>[input.dataset.payeField,input.value]))),
+      ...Object.fromEntries(Object.entries(payeFields).map(([key,id])=>[key,$(id).value]))
+    },
     incomeRounding:{rounding:$('profileRounding').value,increment:$('profileIncrement').value}
   };
+}
+
+function drawPayeJobs(jobs) {
+  const amount = (job,key,label,required=false)=>'<label>'+label+'<input inputmode="decimal" data-paye-field="'+key+'" value="'+esc(job[key] ?? '')+'"'+(required?' required':' placeholder="0"')+'></label>';
+  $('payeJobs').innerHTML = jobs.map((job,i)=>
+    '<fieldset class="payeJob" data-paye-job="'+i+'"><legend>PAYE job '+(i+1)+'</legend>'+
+    '<label>Leaving date (optional)<input type="date" min="2026-04-06" max="2027-04-05" data-paye-field="date" value="'+esc(job.date ?? '')+'"></label>'+
+    amount(job,'pay','Total pay in this employment (£)',true)+amount(job,'tax','Total tax in this employment (£)',true)+
+    amount(job,'student','Student loan already repaid (£)')+amount(job,'postgraduate','Postgraduate loan already repaid (£)')+
+    (jobs.length>1 ? '<button type="button" class="del" data-remove-paye aria-label="Remove PAYE job '+(i+1)+'">'+trash+'</button>' : '')+'</fieldset>'
+  ).join('');
+}
+
+function previewPayeTransition(details) {
+  const soleTrader = details.incomeSource==='soleTrader';
+  const {payeTransition:transition} = details;
+  const enabled = soleTrader && transition.enabled;
+  const dayRate = transition.basis==='dayRate';
+  $('payeTransitionSection').hidden = !soleTrader;
+  $('payeTransitionFields').hidden = $('payeTransitionFields').disabled = !enabled;
+  $('payeProfitField').hidden = $('payeTradeProfit').disabled = dayRate;
+  $('payeDayFields').hidden = $('payeDayFields').disabled = !dayRate;
+  if (!enabled) return;
+  for (const input of $('payeJobs').querySelectorAll('input[inputmode=decimal]')) {
+    const value = input.required ? input.value : input.value || '0';
+    const parsed = input.dataset.payeField==='tax' ? signedPennies(value) : pennies(value);
+    input.setCustomValidity(parsed===null ? 'Enter a valid amount with up to two decimal places.' : '');
+  }
+  const values = {
+    profit:signedPennies(transition.profit),rate:pennies(transition.rate),
+    days:billableDays(transition.days,365),expenses:pennies(transition.expenses || '0'),pension:pennies(transition.pension || '0')
+  };
+  for (const [key,value] of Object.entries(values)) $(payeFields[key]).setCustomValidity(value===null ? 'Enter a valid '+(key==='days'?'whole number of days from 0 to 365.':'amount with up to two decimal places.') : '');
+  const estimate = transitionEstimate(details);
+  const valid = estimate && [...$('payeTransitionFields').querySelectorAll('input')].every(input=>!input.willValidate || input.validity.valid);
+  $('payeEstimate').innerHTML = valid
+    ? '<p>Combined taxable pay and profit before allowances '+ukMoney(estimate.combined)+'</p>'+
+      '<p>Income Tax '+ukMoney(estimate.tax)+' · PAYE tax already deducted '+ukMoney(estimate.payeTax)+
+      ' · Income Tax balance '+ukMoney(estimate.tax-estimate.payeTax)+'</p>'+
+      '<p>Provisional Class 4 National Insurance '+ukMoney(estimate.ni)+
+      ' · Student loan remaining '+ukMoney(estimate.student)+' · Postgraduate loan remaining '+ukMoney(estimate.postgraduate)+'</p>'+
+      '<p><strong>'+(estimate.balance<0?'Estimated refund':'Estimated amount still to set aside')+'</strong> '+ukMoney(Math.abs(estimate.balance))+'</p>'
+    : '<p>Enter the PAYE figures and your estimated profit for this tax year.</p>';
 }
 
 function previewTrade(details) {
@@ -146,6 +196,7 @@ function previewProfile() {
     input.setCustomValidity(enabled && pennies(input.value)===null ? 'Enter a non-negative amount with up to two decimal places.' : '');
   }
   previewTrade(details);
+  previewPayeTransition(details);
   const estimate = salaryEstimate(details);
   const pension = $('profilePensionRate');
   pension.disabled = !salary;
@@ -179,6 +230,9 @@ function writeProfile(person) {
   $('profileIncrement').value = person?.incomeRounding?.increment ?? '1';
   const tradeDefaults = {basis:'profit',daysBasis:'annual',workingMonths:'12'};
   for (const [key,id] of Object.entries(tradeFields)) $(id).value = person?.trade?.[key] ?? tradeDefaults[key] ?? '';
+  $('includePayeTransition').checked = person?.payeTransition?.enabled ?? false;
+  for (const [key,id] of Object.entries(payeFields)) $(id).value = person?.payeTransition?.[key] ?? (key==='basis'?'profit':'');
+  drawPayeJobs(person?.payeTransition?.jobs?.length ? person.payeTransition.jobs : [{}]);
   $('profileManualCurrency').textContent = '('+currencySymbol()+')';
   for (const option of $('profileIncrement').options) option.textContent = currencySymbol()+option.value;
   previewProfile();
@@ -202,6 +256,8 @@ function restoreProfileEdit(direction) {
   commitProfileEdit();
   const next = profileRevision + direction;
   if (next < 0 || next >= profileRevisions.length) return;
+  const payeInput = document.activeElement;
+  const payeRow = payeInput.closest('[data-paye-job]');
   profileRevision = next;
   writeProfile(JSON.parse(profileRevisions[profileRevision]));
   const active = document.activeElement;
@@ -209,10 +265,29 @@ function restoreProfileEdit(direction) {
   else if (active.closest('#tradeProfitField[hidden], #tradeDayFields[hidden]')) $('tradeBasis').focus();
   else if (active.closest('#tradeAnnualDaysField[hidden], #tradeMonthlyDaysFields[hidden]')) $('tradeDaysBasis').focus();
   else if (active.closest('#profileIncrementField[hidden]')) $('profileRounding').focus();
+  else if (active.closest('#payeTransitionFields[hidden]')) $('includePayeTransition').focus();
+  else if (payeRow) {
+    const input = !$('payeTransitionFields').hidden && $('payeJobs').querySelector(`[data-paye-job="${payeRow.dataset.payeJob}"] [data-paye-field="${payeInput.dataset.payeField}"]`);
+    (input || $('includePayeTransition')).focus();
+  }
 }
 
 $('profileForm').addEventListener('input',previewProfile);
 $('profileForm').addEventListener('change',commitProfileEdit);
+$('profileForm').addEventListener('click',event=>{
+  const button = event.target.closest('#addPayeJob, [data-remove-paye]');
+  if (!button) return;
+  commitProfileEdit();
+  const jobs = readProfile().payeTransition.jobs;
+  const adding = button.id==='addPayeJob';
+  if (adding) jobs.push({});
+  else jobs.splice(Number(button.closest('[data-paye-job]').dataset.payeJob),1);
+  drawPayeJobs(jobs);
+  previewProfile();
+  commitProfileEdit();
+  if (adding) $('payeJobs').querySelector('[data-paye-job]:last-child [data-paye-field=pay]').focus();
+  else $('addPayeJob').focus();
+});
 $('cancelProfile').addEventListener('click',()=>profileDialog.close());
 $('profileForm').addEventListener('submit',event=>{
   event.preventDefault();
@@ -456,16 +531,69 @@ function drawBudgetBreakdown(c, personal, contributions) {
     contributions===null ? 'Complete the savings plan.' : ''
   ];
   $('remainingNote').textContent = state.people.length ? issues.filter(Boolean).join(' ') : 'Add a person to see the monthly breakdown.';
-  $('budgetBreakdown').innerHTML = state.people.map((person,i)=>{
+  const budgets = state.people.map((person,i)=>{
     const income = c.incomes[i];
     const shared = c.ready ? c.targets[i] : null;
     const own = personal.unassigned ? null : personal.amounts.get(person.id);
     const saving = contributions?.[i] ?? null;
     const remaining = [income,shared,own,saving].includes(null) ? null : income-shared-own-saving;
+    return {id:person.id,name:personName(person),income,shared,own,saving,remaining};
+  });
+  $('budgetBreakdown').innerHTML = budgets.map(({name,income,shared,own,saving,remaining})=>{
     const cells = [income,shared,own,saving,remaining].map(amount=>'<td>'+(amount===null?'—':money(amount))+'</td>').join('');
-    return '<tr><th scope="row">'+esc(personName(person))+'</th>'+cells+'</tr>';
+    return '<tr><th scope="row">'+esc(name)+'</th>'+cells+'</tr>';
   }).join('');
+  drawBudgetChart(budgets);
 }
+
+function drawBudgetChart(budgets) {
+  const picker = $('budgetChartPerson');
+  const selection = picker.value;
+  const options = '<option value="">Household</option>'+budgets.map(budget=>
+    '<option value="person:'+esc(budget.id)+'">'+esc(budget.name)+'</option>').join('');
+  if (picker.innerHTML!==options) {
+    picker.innerHTML = options;
+    picker.value = budgets.some(budget=>'person:'+budget.id===selection) ? selection : '';
+  }
+  const selected = picker.value ? budgets.filter(budget=>'person:'+budget.id===picker.value) : budgets;
+  const status = $('budgetChartStatus');
+  const chart = $('budgetChart');
+  const available = selected.length && selected.every(budget=>budget.remaining!==null);
+  chart.hidden = !available;
+  if (!available) {
+    status.textContent = budgets.length ? 'Complete the monthly breakdown to see this chart.' : 'Add a person to see budget charts.';
+    return;
+  }
+  const sum = key=>selected.reduce((total,budget)=>total+budget[key],0);
+  const remaining = sum('remaining');
+  const items = [
+    ['Shared bills',sum('shared'),'#24765d'],
+    ['Personal expenses',sum('own'),'#456fad'],
+    ['Planned savings',sum('saving'),'#9961a8'],
+    ['What’s left',remaining,'#b37613']
+  ];
+  const total = items.reduce((amount,item)=>amount+Math.max(0,item[1]),0);
+  const pie = $('budgetChartType').value==='pie';
+  const pieElement = $('budgetPie');
+  pieElement.hidden = !pie || !total;
+  chart.classList.toggle('barChart',!pie || !total);
+  status.textContent = 'Monthly take-home income '+money(sum('income'))+
+    (remaining<0 ? ' · Over budget by '+money(-remaining)+'. Chart shows planned expenses and savings.' : '');
+  let offset = 0;
+  const stops = [];
+  $('budgetChartLegend').innerHTML = items.map(([name,amount,colour])=>{
+    const percent = total ? Math.max(0,amount)/total*100 : 0;
+    if (percent && pie) stops.push(colour+' '+offset+'% '+(offset+percent)+'%');
+    offset += percent;
+    return '<li><span class="chartSwatch" aria-hidden="true" style="background:'+colour+'"></span>'+
+      '<span>'+name+'</span><strong>'+money(amount)+'</strong>'+
+      (!pie ? '<span class="chartTrack" aria-hidden="true"><span style="width:'+percent+'%; background:'+colour+'"></span></span>' : '')+'</li>';
+  }).join('');
+  pieElement.style.background = stops.length ? 'conic-gradient('+stops.join(',')+')' : '';
+}
+
+$('budgetChartPerson').addEventListener('change',update);
+$('budgetChartType').addEventListener('change',update);
 function render(){
   $('budgetCurrency').value = budgetCurrency();
   drawRows('people');drawRows('expenses');update();
@@ -573,7 +701,7 @@ document.addEventListener('click', e=>{
 function setupSectionPin(button) {
   const panel = button.closest('details');
   const storageKey = 'household-finance.section.' + button.dataset.section;
-  let pinned = button.dataset.section !== 'savings';
+  let pinned = !['savings','charts'].includes(button.dataset.section);
   try {
     const saved = localStorage.getItem(storageKey);
     if (saved === 'unpinned') pinned = false;

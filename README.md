@@ -2,6 +2,11 @@
 
 Split shared household expenses by income and see how much each person should transfer to the joint account. A negative transfer means the person has already paid more than their share.
 
+## New in 1.8.0
+
+- Estimate what to set aside after moving from PAYE employment to sole trading in 2026–27. Enter P45 figures, payroll loan repayments, and expected trading profit for the tax year.
+- View live pie and bar charts for the household or an individual, including shared bills, personal expenses, planned savings and remaining income.
+
 ## New in 1.7.0
 
 - Track personal expenses by person, with optional payment accounts and payment days. Sort by account, day or cost, see account subtotals and round the monthly personal expense total if needed.

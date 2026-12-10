@@ -8,7 +8,7 @@
   </button>
   <a href="instructions.html">Instructions</a>
   <a href="history.html">Version history</a>
-  <span class="version">Version 1.7.0</span>
+  <span class="version">Version 1.8.0</span>
 </nav>
 <div id="appearanceSettings" class="panel" hidden>
   <fieldset class="appearanceChoices"><legend>Settings · Colour mode</legend>
@@ -81,6 +81,18 @@
     <tbody id="budgetBreakdown"></tbody>
   </table></div>
 </details>
+<details class="panel budgetCharts">
+  <summary><h2>Budget charts</h2><button type="button" class="sectionPin" data-section="charts" aria-label="Remember Budget charts section state">Pin</button></summary>
+  <div class="budgetChartControls">
+    <label>Show budget for<select id="budgetChartPerson"><option value="">Household</option></select></label>
+    <label>Chart type<select id="budgetChartType"><option value="pie">Pie chart</option><option value="bar">Bar chart</option></select></label>
+  </div>
+  <p id="budgetChartStatus" role="status"></p>
+  <div id="budgetChart" class="budgetChart" hidden>
+    <div id="budgetPie" aria-hidden="true"></div>
+    <ul id="budgetChartLegend" aria-label="Monthly budget amounts"></ul>
+  </div>
+</details>
 <p class="save" id="save"></p>
 <dialog id="personProfile" class="panel" aria-labelledby="profileTitle">
   <form id="profileForm">
@@ -139,6 +151,25 @@
     <small id="profileSalaryNote" hidden>2026–27 estimate for one salaried job using standard tax allowances and employee National Insurance.</small>
     <div id="tradeEstimate" role="status" hidden></div>
     <small id="tradeNote" hidden>2026–27 estimate for sole-trader income only. The reserve averages the annual liability over 12 months. Payment dates, payments on account and pension annual allowance charges are outside this estimate.</small>
+    <div id="payeTransitionSection" class="profileFields" hidden>
+      <label class="profileCheckbox"><input type="checkbox" id="includePayeTransition"> I had a PAYE job this tax year</label>
+      <fieldset id="payeTransitionFields" class="profileFields" hidden disabled>
+        <h3>2026–27 tax year · 6 April 2026 to 5 April 2027</h3>
+        <small>Use the figures for each job from your P45. Use payslip totals for any loan repayments. Add each job once.</small>
+        <div id="payeJobs"></div>
+        <div class="heading"><button type="button" id="addPayeJob">+ Add PAYE job</button></div>
+        <label>How to enter profit for this tax year<select id="payeProfitBasis"><option value="profit">Taxable profit</option><option value="dayRate">Day rate and expenses</option></select></label>
+        <label id="payeProfitField">Estimated taxable profit through 5 April 2027 (£)<input id="payeTradeProfit" inputmode="decimal"></label>
+        <fieldset id="payeDayFields" class="profileFields" hidden disabled>
+          <label>Day rate (£)<input id="payeDayRate" inputmode="decimal"></label>
+          <label>Billable days in this tax year<input id="payeDays" inputmode="numeric"></label>
+          <label>Allowable expenses in this tax year (£)<input id="payeExpenses" inputmode="decimal" placeholder="0"></label>
+        </fieldset>
+        <label>Personal pension paid out of pocket this tax year (£, optional)<input id="payePension" inputmode="decimal" placeholder="0"></label>
+        <div id="payeEstimate" role="status"></div>
+        <small>Class 4 is provisional before any adjustment for employee National Insurance. The estimate assumes relief-at-source pension payments and excludes other income, trade loss relief, payments on account and pension annual allowance charges.</small>
+      </fieldset>
+    </div>
     <label>Monthly income rounding<select id="profileRounding">
       <option value="exact">Keep exact amount</option>
       <option value="nearest">Round to nearest</option>

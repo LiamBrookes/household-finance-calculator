@@ -22,6 +22,11 @@ function parseBackup(text) {
     (p.pensionRate===undefined || typeof p.pensionRate==='string') &&
     [undefined,'none','1','2','4','5'].includes(p.studentLoanPlan) &&
     (p.postgraduateLoan===undefined || typeof p.postgraduateLoan==='boolean') &&
+    (p.payeTransition===undefined || (
+      strings(p.payeTransition,['basis','profit','rate','days','expenses','pension']) &&
+      ['profit','dayRate'].includes(p.payeTransition.basis) && typeof p.payeTransition.enabled==='boolean' &&
+      Array.isArray(p.payeTransition.jobs) &&
+      p.payeTransition.jobs.every(job=>strings(job,['date','pay','tax','student','postgraduate'])))) &&
     (p.trade===undefined || (strings(p.trade,['basis','profit','dayRate','days','expenses','pension','monthlyBudget']) &&
       ['profit','dayRate'].includes(p.trade.basis) &&
       [undefined,'annual','monthly'].includes(p.trade.daysBasis) &&

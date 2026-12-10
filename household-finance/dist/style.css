@@ -56,7 +56,21 @@
 .resolve small:not([hidden]) { display: block; }
 .resolve .jointTransfer { font-weight: 700; }
 .savings { margin-top: 20px; }
-.personalExpensesPanel, .budgetBreakdown { margin-top: 20px; }
+.personalExpensesPanel, .budgetBreakdown, .budgetCharts { margin-top: 20px; }
+.budgetChartControls { display: flex; gap: .75rem 1.25rem; flex-wrap: wrap; }
+.budgetChartControls label { flex: 0 1 14rem; }
+.budgetChart:not([hidden]) { display: grid; grid-template-columns: minmax(0,13rem) minmax(0,24rem); gap: 1.25rem; align-items: center; }
+.budgetChart.barChart { grid-template-columns: minmax(0,38rem); }
+#budgetPie { width: 100%; aspect-ratio: 1; border-radius: 50%; }
+#budgetChartLegend { list-style: none; margin: 0; padding: 0; display: grid; gap: .7rem; }
+#budgetChartLegend li { display: grid; grid-template-columns: .8rem minmax(0,1fr) auto; gap: .35rem .55rem; align-items: center; }
+.chartSwatch { width: .8rem; height: .8rem; border-radius: 50%; }
+.chartTrack { grid-column: 2 / -1; display: block; min-height: .65rem; border-radius: .35rem; background: rgb(128 128 128 / .22); overflow: hidden; }
+.chartTrack span { display: block; height: .65rem; }
+@media (max-width: 600px) {
+  .budgetChart:not([hidden]) { grid-template-columns: minmax(0,24rem); }
+  #budgetPie { max-width: 11rem; }
+}
 .budgetBreakdown tbody th { background: transparent; border-bottom: 1px solid #cddfd1; }
 .personalExpensesPanel td:last-child { background: transparent; font-size: inherit; }
 .editExpenses { color: inherit; background: transparent; border: 1px solid currentColor; border-radius: 6px; padding: 5px 8px; }
@@ -147,6 +161,11 @@
 #personProfile::backdrop { background: rgb(0 0 0 / .55); }
 #profileForm, #profileForm label:not([hidden], .profileCheckbox), #profileSalaryFields:not([hidden]) { display: grid; gap: .5rem; }
 .profileFields:not([hidden]) { display: grid; gap: .5rem; }
+#payeTransitionFields, #payeDayFields { border: 0; margin: 0; padding: 0; min-width: 0; }
+#payeTransitionFields h3, #payeTransitionFields .heading { margin: .25rem 0; }
+.payeJob { display: grid; gap: .5rem; margin: .5rem 0; min-width: 0; }
+.payeJob .del { justify-self: end; }
+#payeEstimate p { margin: .35rem 0; }
 #tradeEstimate p { margin: .35rem 0; }
 #profileForm { gap: .8rem; }
 #profileForm .profileCheckbox { display: flex; align-items: center; gap: .5rem; }

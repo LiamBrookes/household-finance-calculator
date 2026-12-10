@@ -61,6 +61,19 @@ function expectedBillableDays(trade) {
   return days*months;
 }
 
+function signedPennies(value) {
+  const magnitude = pennies(value.replace(/^-/,''));
+  return magnitude===null ? null : value.startsWith('-') ? -magnitude : magnitude;
+}
+
+function class4Estimate(profit) {
+  return Math.round((Math.max(0,Math.min(profit,5027000)-1257000)*6 + Math.max(0,profit-5027000)*2)/100);
+}
+
+function pensionEligibleGross(cashPension,earnings) {
+  return Math.min(Math.round(cashPension*1.25),Math.max(earnings,360000));
+}
+
 function soleTraderEstimate(person) {
   const trade = person.trade;
   if (!trade) return null;
@@ -70,19 +83,17 @@ function soleTraderEstimate(person) {
     if (rate===null || days===null || expenses===null) return null;
     profit = rate*days-expenses;
   } else {
-    const entered = trade.profit ?? '';
-    const magnitude = pennies(entered.replace(/^-/,''));
-    if (magnitude===null) return null;
-    profit = entered.startsWith('-') ? -magnitude : magnitude;
+    profit = signedPennies(trade.profit ?? '');
+    if (profit===null) return null;
   }
   const monthlyPension = pennies(trade.pension || '0');
   if (monthlyPension===null) return null;
   const cashPension = monthlyPension*12;
   // Relief at source is limited by relevant earnings, with the usual £3,600 gross minimum.
-  const relievedPension = Math.min(Math.round(cashPension*1.25),Math.max(profit,360000));
+  const relievedPension = pensionEligibleGross(cashPension,profit);
   const pensionTotal = cashPension + Math.round(relievedPension/5);
   const tax = Math.round(incomeTax(profit,person.taxRegion,relievedPension));
-  const ni = Math.round((Math.max(0,Math.min(profit,5027000)-1257000)*6 + Math.max(0,profit-5027000)*2)/100);
+  const ni = class4Estimate(profit);
   const threshold = studentLoanThresholds[person.studentLoanPlan];
   const repaymentIncome = profit-relievedPension;
   const studentLoan = threshold ? loanDeduction(repaymentIncome,threshold,9,1) : 0;
@@ -90,6 +101,39 @@ function soleTraderEstimate(person) {
   const reserve = tax+ni+studentLoan+postgraduateLoan;
   const net = Math.max(0,Math.round((profit-reserve-cashPension)/12));
   return {profit,tax,ni,studentLoan,postgraduateLoan,reserve,cashPension,pensionTotal,net};
+}
+
+function transitionEstimate(person) {
+  const transition = person.payeTransition;
+  if (!transition?.enabled || !transition.jobs.length) return null;
+  let pay = 0, payeTax = 0, paidStudent = 0, paidPostgraduate = 0;
+  for (const job of transition.jobs) {
+    const income = pennies(job.pay), tax = signedPennies(job.tax);
+    const student = pennies(job.student || '0'), postgraduate = pennies(job.postgraduate || '0');
+    if ([income,tax,student,postgraduate].includes(null)) return null;
+    pay += income;
+    payeTax += tax;
+    paidStudent += student;
+    paidPostgraduate += postgraduate;
+  }
+  let profit = signedPennies(transition.profit);
+  if (transition.basis==='dayRate') {
+    const rate = pennies(transition.rate), days = billableDays(transition.days,365), expenses = pennies(transition.expenses || '0');
+    if ([rate,days,expenses].includes(null)) return null;
+    profit = rate*days-expenses;
+  }
+  const pension = pennies(transition.pension || '0');
+  if (profit===null || pension===null) return null;
+  // Trade loss relief requires a separate claim, so a loss contributes zero here.
+  const combined = pay+Math.max(0,profit);
+  const grossPension = pensionEligibleGross(pension,combined);
+  const tax = Math.round(incomeTax(combined,person.taxRegion,grossPension));
+  const ni = class4Estimate(profit);
+  const repaymentIncome = combined-grossPension;
+  const threshold = studentLoanThresholds[person.studentLoanPlan];
+  const student = threshold ? Math.max(0,loanDeduction(repaymentIncome,threshold,9,1)-paidStudent) : 0;
+  const postgraduate = person.postgraduateLoan ? Math.max(0,loanDeduction(repaymentIncome,21000,6,1)-paidPostgraduate) : 0;
+  return {profit,combined,tax,payeTax,ni,student,postgraduate,balance:tax-payeTax+ni+student+postgraduate};
 }
 
 function roundMoney(amount, options) {
