@@ -45,7 +45,7 @@ function salaryEstimate(person) {
   const threshold = studentLoanThresholds[person.studentLoanPlan];
   const studentLoan = threshold ? loanDeduction(gross,threshold,9) : 0;
   const postgraduateLoan = person.postgraduateLoan ? loanDeduction(gross,21000,6) : 0;
-  return {tax, ni, pension, studentLoan, postgraduateLoan, net:gross-tax-ni-pension-studentLoan-postgraduateLoan};
+  return {gross, tax, ni, pension, studentLoan, postgraduateLoan, net:gross-tax-ni-pension-studentLoan-postgraduateLoan};
 }
 
 function billableDays(value, maximum=366) {
@@ -186,14 +186,14 @@ function personalExpenseTotals(people, expenses) {
   return {amounts,unassigned,invalidAmount};
 }
 
-function calculate(people, expenses, currency='GBP') {
+function calculate(people, expenses, currency='GBP', personal=false) {
   const incomes = people.map(person=>monthlyIncome(person,currency));
   const amounts = expenses.map(expensePennies);
   const sum = list => list.reduce((a,b) => a+b, 0);
   const income = sum(incomes), total = sum(amounts);
-  const validIncome = income > 0 && !incomes.includes(null);
+  const validIncome = (income > 0 || (personal && people.length===1)) && !incomes.includes(null);
   const validExpenses = !amounts.includes(null);
-  const shares = people.map((p,i) => validIncome ? Math[p.mode.toLowerCase()](100 * incomes[i] / income) : 0);
+  const shares = people.map((p,i) => validIncome ? (personal ? 100 : Math[p.mode.toLowerCase()](100 * incomes[i] / income)) : 0);
   let gap = 100 - sum(shares);
   const direction = Math.sign(gap);
   if (validIncome && gap) {

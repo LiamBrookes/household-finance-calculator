@@ -2,6 +2,12 @@
 
 Split shared household expenses by income and see how much each person should transfer to the joint account. A negative transfer means the person has already paid more than their share.
 
+## New in 1.9.0
+
+- Switch between separate Household and Personal budgets, with the option to copy an existing profile into Personal.
+- Follow running balances and explore advanced budget charts with income deductions and personal expense groups.
+- Open Settings using the redesigned cog.
+
 ## New in 1.8.0
 
 - Estimate what to set aside after moving from PAYE employment to sole trading in 2026–27. Enter P45 figures, payroll loan repayments, and expected trading profit for the tax year.

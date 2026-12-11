@@ -10,11 +10,13 @@ function parseBackup(text) {
   const month = value => value==='' || (typeof value==='string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(value));
   const requireValid = condition => { if (!condition) throw new Error('Invalid household backup'); };
   requireValid(file?.format===backupFormat && file.version===1 && record(household));
+  requireValid((file.budget ?? 'household')===budgetMode);
   requireValid(household.currency===undefined || [...$('budgetCurrency').options].some(option=>option.value===household.currency));
   for (const rows of [household.people,household.expenses]) {
     requireValid(Array.isArray(rows) && rows.every(row=>strings(row,['id','name','amount']) && id(row.id)));
     requireValid(new Set(rows.map(row=>row.id)).size===rows.length);
   }
+  if (isPersonalBudget()) requireValid(household.people.length<=1 && household.expenses.length===0);
   requireValid(household.people.every(p=>p.id!=='joint' && modes.includes(p.mode) &&
     [undefined,'manual','salary','soleTrader'].includes(p.incomeSource) &&
     [undefined,'restOfUk','scotland'].includes(p.taxRegion) &&
@@ -57,11 +59,11 @@ function parseBackup(text) {
 }
 
 $('exportBackup').addEventListener('click', () => {
-  const backup = JSON.stringify({format:backupFormat,version:1,household:state},null,2);
+  const backup = JSON.stringify({format:backupFormat,version:1,budget:budgetMode,household:state},null,2);
   const url = URL.createObjectURL(new Blob([backup],{type:'application/json'}));
   const link = document.createElement('a');
   link.href = url;
-  link.download = 'household-finance-'+new Date().toISOString().slice(0,10)+'.json';
+  link.download = budgetMode+'-finance-'+new Date().toISOString().slice(0,10)+'.json';
   link.click();
   setTimeout(()=>URL.revokeObjectURL(url),30000);
 });
@@ -82,11 +84,11 @@ $('backupFile').addEventListener('change', async e=>{
     if (picker.files[0]!==file) return;
     const names = candidate.people.map(personName).join(', ');
     $('backupPreview').textContent = file.name+' contains '+candidate.people.length+' people'+(names?' ('+names+')':'')+
-      ', '+candidate.expenses.length+' shared expenses, '+candidate.personalExpenses.length+' personal expenses and '+(candidate.savings?.accounts.length ?? 0)+' savings accounts. Budget currency is '+(candidate.currency ?? 'GBP')+'. Restoring replaces the current household.';
+      ', '+candidate.expenses.length+' shared expenses, '+candidate.personalExpenses.length+' personal expenses and '+(candidate.savings?.accounts.length ?? 0)+' savings accounts. Budget currency is '+(candidate.currency ?? 'GBP')+'. Restoring replaces the current '+budgetMode+' budget.';
     restoreCandidate = candidate;
     $('restoreActions').hidden = false;
   } catch {
-    if (picker.files[0]===file) clearRestore('Choose a valid Household Finance Calculator backup.');
+    if (picker.files[0]===file) clearRestore('Choose a valid backup for the '+budgetMode+' budget.');
   }
 });
 
@@ -96,8 +98,8 @@ $('cancelRestore').addEventListener('click', () => {
 });
 $('restoreBackup').addEventListener('click', () => {
   if (!restoreCandidate) return;
-  try { localStorage.setItem(key,JSON.stringify(restoreCandidate)); }
-  catch { $('backupPreview').textContent = 'Browser storage could not save this backup. Your current household is still active.'; return; }
+  try { localStorage.setItem(budgetKeys[budgetMode],JSON.stringify(restoreCandidate)); }
+  catch { $('backupPreview').textContent = 'Browser storage could not save this backup. Your current budget is still active.'; return; }
   commitEdit();
   state = restoreCandidate;
   expandedExpenses.clear();
@@ -106,5 +108,5 @@ $('restoreBackup').addEventListener('click', () => {
   drawSavings();
   render();
   $('backupFile').value = '';
-  clearRestore('Household restored. Use Ctrl+Z to undo.');
+  clearRestore('Budget restored. Use Ctrl+Z to undo.');
 });

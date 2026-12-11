@@ -1,16 +1,23 @@
 const $ = id => document.getElementById(id);
-const key = 'household-finance.v1';
-let state = {
+const budgetKeys = {household:'household-finance.v1',personal:'household-finance.personal.v1'};
+let budgetMode = 'household';
+const isPersonalBudget = () => budgetMode==='personal';
+const defaultHousehold = {
   people: [{id:'alex',name:'Alex',amount:'3000',mode:'Round'}, {id:'sam',name:'Sam',amount:'2000',mode:'Round'}],
   expenses: [{id:'rent',name:'Rent',amount:'800',owner:'joint'}, {id:'food',name:'Groceries',amount:'150',owner:'alex'}, {id:'net',name:'Internet',amount:'50',owner:'sam'}]
 };
-try {
-  const saved = JSON.parse(localStorage.getItem(key));
-  if (Array.isArray(saved?.people) && Array.isArray(saved?.expenses)) state = saved;
-} catch {}
-state.personalExpenses ??= [];
-migrateSavingsAccounts(state.savings);
-migratePercentagePlan(state.savings);
+function loadBudget(mode, fallback) {
+  let data = fallback;
+  try {
+    const saved = JSON.parse(localStorage.getItem(budgetKeys[mode]));
+    if (Array.isArray(saved?.people) && Array.isArray(saved?.expenses)) data = saved;
+  } catch {}
+  data.personalExpenses ??= [];
+  migrateSavingsAccounts(data.savings);
+  migratePercentagePlan(data.savings);
+  return data;
+}
+let state = loadBudget('household',defaultHousehold);
 const expandedExpenses = new Set(state.expenses.filter(e => e.amountMode === 'limit' && expensePennies(e) === null).map(e => e.id));
 let fixedPence = false;
 try { fixedPence = localStorage.getItem('household-finance.amountFormat')==='fixed'; } catch {}
@@ -44,7 +51,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>'
 const modes = ['Round','Floor','Ceil'];
 const personName = p => p.name.trim() || 'Unnamed person';
 function save() {
-  try {localStorage.setItem(key, JSON.stringify(state)); $('save').textContent='Saved in this browser';}
+  try {localStorage.setItem(budgetKeys[budgetMode], JSON.stringify(state)); $('save').textContent='Saved in this browser';}
   catch { $('save').textContent='Browser storage unavailable. Changes last for this session.'; }
 }
 function options(e, personal=false) {
@@ -238,11 +245,11 @@ function writeProfile(person) {
   previewProfile();
 }
 
-function openProfile(index) {
+function openProfile(index, copiedProfile) {
   profileIndex = index;
   const person = state.people[index];
-  $('profileTitle').textContent = person ? 'Edit profile' : 'Add person';
-  writeProfile(person);
+  $('profileTitle').textContent = person ? 'Edit profile' : isPersonalBudget() ? 'Set up personal profile' : 'Add person';
+  writeProfile(person ?? copiedProfile);
   profileRevisions = [JSON.stringify(readProfile())];
   profileRevision = 0;
   profileDialog.showModal();
@@ -327,17 +334,22 @@ function drawPersonalExpenses(personal) {
   ).join('') || '<tr><td colspan="3">Add someone in People to enter personal expenses.</td></tr>';
 }
 
-function previewExpenseProfile() {
+function expenseAccountGroups(expenses) {
   const groups = new Map();
-  let total = 0, valid = true;
-  for (const expense of expenseDraft) {
+  for (const expense of expenses) {
     const amount = pennies(expense.amount);
     const account = expense.account?.trim() || '';
-    const subtotal = groups.get(account) ?? 0;
-    groups.set(account,amount===null ? NaN : subtotal+amount);
-    if (amount===null) valid = false;
-    else total += amount;
+    const subtotal = groups.has(account) ? groups.get(account) : 0;
+    groups.set(account,amount===null || subtotal===null ? null : subtotal+amount);
   }
+  return groups;
+}
+
+function previewExpenseProfile() {
+  const groups = expenseAccountGroups(expenseDraft);
+  const amounts = [...groups.values()];
+  const valid = !amounts.includes(null);
+  const total = amounts.reduce((sum,amount)=>sum+(amount ?? 0),0);
   const rounded = roundMoney(total,expenseRounding);
   $('expenseProfileTotal').textContent = valid ? money(rounded) : '—';
   $('expenseExactTotal').hidden = !valid || total===rounded;
@@ -346,7 +358,7 @@ function previewExpenseProfile() {
   const accounts = [...groups.keys()].filter(Boolean);
   $('personalPaymentAccounts').innerHTML = accounts.map(value=>'<option value="'+esc(value)+'"></option>').join('');
   $('expenseAccountTotals').innerHTML = accounts.length ? [...groups].map(([account,subtotal])=>
-    '<li>'+esc(account || 'No payment account')+' <strong>'+(Number.isNaN(subtotal)?'—':money(subtotal))+'</strong></li>'
+    '<li>'+esc(account || 'No payment account')+' <strong>'+(subtotal===null?'—':money(subtotal))+'</strong></li>'
   ).join('') : '';
 }
 
@@ -476,13 +488,13 @@ function drawRows(kind) {
 }
 function update() {
   const {people,expenses} = state;
-  const c = calculate(people,expenses,budgetCurrency());
+  const c = calculate(people,expenses,budgetCurrency(),isPersonalBudget());
   const personal = personalExpenseTotals(people,state.personalExpenses);
   drawPersonalExpenses(personal);
   const hasCurrencyMismatch = budgetCurrency()!=='GBP' && people.some(p=>['salary','soleTrader'].includes(p.incomeSource));
   $('income').textContent=c.incomes.includes(null)?'—':money(c.income);
   $('total').textContent=c.validExpenses?money(c.total):'—';
-  $('shareWarning').textContent=hasCurrencyMismatch?'UK income profiles use GBP. Choose GBP in Settings or enter monthly income manually in '+budgetCurrency()+'.':!c.validIncome?'Enter valid incomes with a positive group total.':c.gap?'Shares total '+(100-c.gap)+'%. Adjust a rounding choice to reach 100%.':'';
+  $('shareWarning').textContent=hasCurrencyMismatch?'UK income profiles use GBP. Choose GBP in Settings or enter monthly income manually in '+budgetCurrency()+'.':!c.validIncome?(isPersonalBudget()?'Set up your profile with valid monthly income.':'Enter valid incomes with a positive group total.'):c.gap?'Shares total '+(100-c.gap)+'%. Adjust a rounding choice to reach 100%.':'';
   $('transferWarning').textContent=[!c.validExpenses?'Enter expense amounts with up to two decimal places.':'',c.invalid?'Reassign each Invalid expense to calculate joint transfers.':''].filter(Boolean).join(' ');
   $('personalExpenseWarning').textContent = [
     personal.invalidAmount ? 'Enter valid monthly amounts for personal expenses.' : '',
@@ -526,7 +538,7 @@ function update() {
 
 function drawBudgetBreakdown(c, personal, contributions) {
   const issues = [
-    !c.ready ? 'Check incomes, shared expenses and share rounding.' : '',
+    !c.ready ? (isPersonalBudget()?'Check your profile income.':'Check incomes, shared expenses and share rounding.') : '',
     personal.unassigned || personal.invalidAmount ? 'Check personal expense amounts and assignments.' : '',
     contributions===null ? 'Complete the savings plan.' : ''
   ];
@@ -537,13 +549,100 @@ function drawBudgetBreakdown(c, personal, contributions) {
     const own = personal.unassigned ? null : personal.amounts.get(person.id);
     const saving = contributions?.[i] ?? null;
     const remaining = [income,shared,own,saving].includes(null) ? null : income-shared-own-saving;
-    return {id:person.id,name:personName(person),income,shared,own,saving,remaining};
+    return {person,id:person.id,name:personName(person),income,shared,own,saving,remaining};
   });
   $('budgetBreakdown').innerHTML = budgets.map(({name,income,shared,own,saving,remaining})=>{
-    const cells = [income,shared,own,saving,remaining].map(amount=>'<td>'+(amount===null?'—':money(amount))+'</td>').join('');
+    const amounts = isPersonalBudget() ? [income,own,saving,remaining] : [income,shared,own,saving,remaining];
+    const cells = amounts.map(amount=>'<td>'+(amount===null?'—':money(amount))+'</td>').join('');
     return '<tr><th scope="row">'+esc(name)+'</th>'+cells+'</tr>';
   }).join('');
+  const advanced = $('advancedBreakdownToggle').checked;
+  $('simpleBreakdown').hidden = advanced;
+  $('advancedBreakdown').hidden = !advanced;
+  if (advanced) $('advancedBreakdown').innerHTML = budgets.map(drawAdvancedBudget).join('');
   drawBudgetChart(budgets);
+}
+
+function budgetLedger(budget) {
+  const {person} = budget;
+  let balance = 0;
+  const rows = [];
+  function add(label,change,chartLabel=label) {
+    balance = balance===null || change===null ? null : balance+change;
+    rows.push({label,change,balance,chartLabel});
+  }
+  function subtotal(label,amount,nextBalance) {
+    balance = nextBalance;
+    rows.push({label,change:amount,balance,chartLabel:null});
+  }
+
+  const trader = person.incomeSource==='soleTrader';
+  const salary = person.incomeSource==='salary';
+  const estimate = budget.income===null ? null : trader ? soleTraderEstimate(person) : salary ? salaryEstimate(person) : null;
+  if (estimate) {
+    const monthly = value=>trader ? Math.round(value/12) : value;
+    add(trader?'Trading profit before tax (monthly average)':'Gross monthly salary',monthly(trader?estimate.profit:estimate.gross));
+    const deductions = [
+      [trader?'Income Tax reserve':'Income Tax',estimate.tax,'Income Tax'],
+      [trader?'Class 4 National Insurance reserve':'Employee National Insurance',estimate.ni,'National Insurance'],
+      [trader?'Student loan reserve':'Student loan',estimate.studentLoan,'Student loan'],
+      [trader?'Postgraduate loan reserve':'Postgraduate loan',estimate.postgraduateLoan,'Postgraduate loan'],
+      ['Pension contribution',trader?estimate.cashPension:estimate.pension,'Pension contributions']
+    ];
+    for (const [label,amount,category] of deductions) if (amount) add(label,-monthly(amount),category);
+  } else {
+    add('Monthly take-home income',budget.income===null ? null : pennies(person.amount));
+  }
+  if (balance!==null && balance!==budget.income) {
+    subtotal('Monthly income for bills and savings',budget.income,budget.income);
+  }
+  if (!isPersonalBudget()) add('Share of joint expenses',budget.shared===null ? null : -budget.shared);
+  const groups = expenseAccountGroups(expenseProfileRows(person.id));
+  let expenseTotal = 0;
+  for (const [account,amount] of groups) {
+    const label = account ? 'Personal expenses · '+account : 'Personal expenses';
+    add(label,amount===null ? null : -amount);
+    expenseTotal += amount ?? 0;
+  }
+  if (!groups.size || (budget.own===null && ![...groups.values()].includes(null))) {
+    add('Personal expenses',budget.own===null ? null : 0);
+  }
+  if (budget.own!==null && budget.own!==expenseTotal) {
+    subtotal('Personal expenses total',-budget.own,balance===null ? null : balance+expenseTotal-budget.own);
+  }
+  add('Planned savings',budget.saving===null ? null : -budget.saving);
+  return rows;
+}
+
+function drawAdvancedBudget(budget) {
+  const display = amount=>amount===null ? '—' : money(amount);
+  const rows = budgetLedger(budget).map(({label,change,balance,chartLabel})=>
+    '<tr'+(chartLabel===null?' class="budgetSubtotal"':'')+'><th scope="row">'+esc(label)+'</th><td>'+display(change)+'</td><td>'+display(balance)+'</td></tr>');
+  return '<div class="scroll advancedBudget"><table><caption>'+esc(budget.name)+'</caption>'+
+    '<thead><tr><th scope="col">Monthly budget item</th><th scope="col">Amount</th><th scope="col">Running balance</th></tr></thead>'+
+    '<tbody>'+rows.join('')+'</tbody><tfoot><tr><th scope="row" colspan="2">What’s left</th><td>'+display(budget.remaining)+'</td></tr></tfoot></table></div>';
+}
+
+$('advancedBreakdownToggle').addEventListener('change',update);
+
+function advancedChartItems(budgets) {
+  const categories = new Map();
+  let startingIncome = 0;
+  function count(label,amount) {
+    categories.set(label,(categories.get(label) ?? 0)+amount);
+  }
+  for (const budget of budgets) {
+    const [income,...entries] = budgetLedger(budget);
+    if (income.change<0) count('Trading loss',-income.change);
+    else startingIncome += income.change;
+    for (const {chartLabel,change} of entries) {
+      if (chartLabel!==null && change<0) count(chartLabel,-change);
+    }
+  }
+  const items = [...categories].map(([label,amount],index)=>
+    [label,amount,'hsl('+Math.round((154+index*137.5)%360)+' 46% 43%)']);
+  const description = 'Starting monthly income '+money(startingIncome);
+  return {items,description};
 }
 
 function drawBudgetChart(budgets) {
@@ -566,19 +665,19 @@ function drawBudgetChart(budgets) {
   }
   const sum = key=>selected.reduce((total,budget)=>total+budget[key],0);
   const remaining = sum('remaining');
-  const items = [
-    ['Shared bills',sum('shared'),'#24765d'],
+  const advanced = $('advancedChartToggle').checked;
+  const view = advanced ? advancedChartItems(selected) : {description:'Monthly take-home income '+money(sum('income')),items:[
+    ...(!isPersonalBudget() ? [['Shared bills',sum('shared'),'#24765d']] : []),
     ['Personal expenses',sum('own'),'#456fad'],
-    ['Planned savings',sum('saving'),'#9961a8'],
-    ['What’s left',remaining,'#b37613']
-  ];
+    ['Planned savings',sum('saving'),'#9961a8']
+  ]};
+  const items = [...view.items,['What’s left',remaining,'#b37613']];
   const total = items.reduce((amount,item)=>amount+Math.max(0,item[1]),0);
   const pie = $('budgetChartType').value==='pie';
   const pieElement = $('budgetPie');
   pieElement.hidden = !pie || !total;
   chart.classList.toggle('barChart',!pie || !total);
-  status.textContent = 'Monthly take-home income '+money(sum('income'))+
-    (remaining<0 ? ' · Over budget by '+money(-remaining)+'. Chart shows planned expenses and savings.' : '');
+  status.textContent = view.description+(remaining<0 ? ' · Over budget by '+money(-remaining)+'.' : '');
   let offset = 0;
   const stops = [];
   $('budgetChartLegend').innerHTML = items.map(([name,amount,colour])=>{
@@ -586,7 +685,7 @@ function drawBudgetChart(budgets) {
     if (percent && pie) stops.push(colour+' '+offset+'% '+(offset+percent)+'%');
     offset += percent;
     return '<li><span class="chartSwatch" aria-hidden="true" style="background:'+colour+'"></span>'+
-      '<span>'+name+'</span><strong>'+money(amount)+'</strong>'+
+      '<span>'+esc(name)+'</span><strong>'+money(amount)+'</strong>'+
       (!pie ? '<span class="chartTrack" aria-hidden="true"><span style="width:'+percent+'%; background:'+colour+'"></span></span>' : '')+'</li>';
   }).join('');
   pieElement.style.background = stops.length ? 'conic-gradient('+stops.join(',')+')' : '';
@@ -594,12 +693,64 @@ function drawBudgetChart(budgets) {
 
 $('budgetChartPerson').addEventListener('change',update);
 $('budgetChartType').addEventListener('change',update);
+$('advancedChartToggle').addEventListener('change',update);
 function render(){
+  const personal = isPersonalBudget();
+  $('addPerson').hidden = personal && state.people.length>0;
+  $('addPerson').textContent = personal ? '+ Set up profile' : '+ Add person';
+  const picker = $('copyProfile');
+  const sourcePeople = personal ? savedBudgets.get('household').state.people : [];
+  picker.innerHTML = '<option value="">Copy a household profile…</option>'+sourcePeople.map(person=>
+    '<option value="'+esc(person.id)+'">'+esc(personName(person))+'</option>').join('');
+  $('copyProfileField').hidden = !sourcePeople.length || state.people.length>0;
   $('budgetCurrency').value = budgetCurrency();
   drawRows('people');drawRows('expenses');update();
 }
-const revisions = [JSON.stringify(state)];
+let revisions = [JSON.stringify(state)];
 let revision = 0;
+const savedBudgets = new Map();
+
+function switchBudget(mode) {
+  if (mode===budgetMode) return;
+  commitEdit();
+  savedBudgets.set(budgetMode,{state,revisions,revision,expanded:[...expandedExpenses]});
+  if (!savedBudgets.has(mode)) {
+    const data = loadBudget(mode,{people:[],expenses:[],personalExpenses:[],currency:budgetCurrency()});
+    savedBudgets.set(mode,{state:data,revisions:[JSON.stringify(data)],revision:0,expanded:[]});
+  }
+  const selected = savedBudgets.get(mode);
+  budgetMode = mode;
+  ({state,revisions,revision} = selected);
+  expandedExpenses.clear();
+  selected.expanded.forEach(id=>expandedExpenses.add(id));
+  const personal = isPersonalBudget();
+  document.documentElement.dataset.budgetMode = mode;
+  $('householdMode').setAttribute('aria-pressed',String(!personal));
+  $('personalMode').setAttribute('aria-pressed',String(personal));
+  $('calculatorTitle').textContent = personal ? 'Personal finance calculator' : 'Household finance calculator';
+  $('peopleTitle').textContent = personal ? 'Personal profile' : 'People';
+  $('personalExpensesTitle').textContent = personal ? 'Expenses' : 'Personal expenses';
+  $('backupTitle').textContent = personal ? 'Personal budget backup' : 'Household backup';
+  $('restoreBackup').textContent = personal ? 'Replace personal budget' : 'Replace household';
+  $('budgetChartPerson').value = '';
+  $('backupFile').value = '';
+  clearRestore('');
+  $('save').textContent = '';
+  drawSavings();
+  render();
+}
+
+$('householdMode').addEventListener('click',()=>switchBudget('household'));
+$('personalMode').addEventListener('click',()=>switchBudget('personal'));
+$('copyProfile').addEventListener('change',event=>{
+  const source = savedBudgets.get('household').state;
+  const profile = source.people.find(person=>person.id===event.target.value);
+  if (profile) {
+    const amount = (source.currency ?? 'GBP')===budgetCurrency() ? profile.amount : '';
+    openProfile(0,{...profile,amount});
+  }
+  event.target.value = '';
+});
 
 function recordRevision(history, current, snapshot) {
   if (snapshot === history[current]) return current;

@@ -17,6 +17,18 @@
 }
 .toolbar a { color: #21573e; font-weight: 600; text-underline-offset: .2em; }
 .toolbar a:focus-visible { outline: 3px solid #70a58a; outline-offset: 3px; }
+.budgetModeSwitch { margin: 0 0 1rem; }
+.budgetModeSwitch button { padding: .4rem 1rem; }
+.profileSetup { flex-wrap: wrap; }
+[data-budget-mode=personal] [data-household-only],
+[data-budget-mode=personal] #people .person > :is(:nth-child(3),:nth-child(4)),
+[data-budget-mode=personal] #people .personActions .del,
+[data-budget-mode=personal] .profileSetup:has(#addPerson[hidden]) { display: none; }
+[data-budget-mode=personal] .panels { grid-template-columns: 1fr; }
+@media (min-width: 601px) {
+  [data-budget-mode=personal] #people { grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto; }
+}
+[data-budget-mode=personal] .accountRow { grid-template-columns: minmax(0,2fr) minmax(0,1fr) auto; }
 .version { margin-left: auto; font-size: .875rem; }
 .guide { max-width: 52rem; }
 .guide h2 { margin-top: 1.5rem; }
@@ -59,6 +71,7 @@
 .personalExpensesPanel, .budgetBreakdown, .budgetCharts { margin-top: 20px; }
 .budgetChartControls { display: flex; gap: .75rem 1.25rem; flex-wrap: wrap; }
 .budgetChartControls label { flex: 0 1 14rem; }
+.budgetChartControls .breakdownToggle { flex: 0 0 auto; align-self: end; margin: .5rem 0; }
 .budgetChart:not([hidden]) { display: grid; grid-template-columns: minmax(0,13rem) minmax(0,24rem); gap: 1.25rem; align-items: center; }
 .budgetChart.barChart { grid-template-columns: minmax(0,38rem); }
 #budgetPie { width: 100%; aspect-ratio: 1; border-radius: 50%; }
@@ -72,6 +85,13 @@
   #budgetPie { max-width: 11rem; }
 }
 .budgetBreakdown tbody th { background: transparent; border-bottom: 1px solid #cddfd1; }
+.breakdownToggle { display: inline-flex; gap: .5rem; align-items: center; margin-bottom: .75rem; }
+.breakdownToggle input { width: auto; margin: 0; }
+.advancedBudget { margin-bottom: 1rem; }
+.advancedBudget caption { text-align: left; font-weight: 700; padding: .35rem 0; }
+.advancedBudget tbody td:last-child { font-size: inherit; font-weight: 600; }
+.advancedBudget .budgetSubtotal { font-weight: 700; }
+.advancedBudget :is(td,th:not(:first-child)) { white-space: nowrap; }
 .personalExpensesPanel td:last-child { background: transparent; font-size: inherit; }
 .editExpenses { color: inherit; background: transparent; border: 1px solid currentColor; border-radius: 6px; padding: 5px 8px; }
 #personalExpenseDialog { width: min(56rem,calc(100% - 24px)); max-height: calc(100% - 24px); }
@@ -112,7 +132,8 @@
   .accountRow label:first-child { grid-column: 1 / -1; }
 }
 
-#settingsToggle { display: inline-grid; place-items: center; width: 40px; height: 40px; color: #21573e; background: transparent; border: 1px solid currentColor; border-radius: 6px; padding: 0; }
+#settingsToggle { display: inline-grid; place-items: center; width: 40px; height: 40px; color: #21573e; background: transparent; border: 1px solid transparent; border-radius: 9px; padding: 0; }
+#settingsToggle:hover, #settingsToggle[aria-expanded=true] { background: rgb(128 128 128 / .16); }
 #settingsToggle svg { width: 22px; height: 22px; }
 #appearanceSettings { margin-bottom: 1.5rem; }
 .appearanceChoices { margin: 0; border: 0; padding: 0; display: flex; gap: 10px 22px; flex-wrap: wrap; }
